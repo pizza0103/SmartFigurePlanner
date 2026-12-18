@@ -2,7 +2,7 @@ import { createScene } from "./scene.js";
 import { createCamera } from "./camera.js";
 import { createRenderer } from "./renderer.js";
 import CameraControls from "./controls.js";
-import SceneManager from "./SceneManager.js";
+import SceneManager from "./sceneManager.js";
 import { FigureFactory } from "./figure/index.js";
 import Cabinet from "./cabinet/Cabinet.js";
 import * as THREE from "three";
@@ -33,26 +33,8 @@ export default class Engine {
 
         this.viewer.innerHTML = "";
         this.viewer.appendChild(this.renderer.domElement);
-        this.controls = new CameraControls(
-        this.camera,
-        this.renderer.domElement
-        );
-        this.renderer.domElement.addEventListener(
-            "click",
-            event => this.handleSelection(event)
-        );
-        this.renderer.domElement.addEventListener(
-            "pointerdown",
-            event => this.handleDragStart(event)
-        );
-        window.addEventListener(
-            "pointerup",
-            event => this.handleDragEnd(event)
-        );
-        window.addEventListener(
-            "pointermove",
-            event => this.handleDragMove(event)
-        );
+        this.controls = new CameraControls(this.camera);
+        this.bindInput();
         window.addEventListener("resize", () => this.onResize());
 
         this.cabinet = new Cabinet();
@@ -81,6 +63,64 @@ export default class Engine {
 
         });
         this.animate();
+    }
+
+    bindInput() {
+        const canvas = this.renderer.domElement;
+        let active = null;
+
+        const finish = (event, cancelled) => {
+            if (!active || (event.pointerId != null && event.pointerId !== active.id)) return;
+            const gesture = active;
+            active = null;
+
+            if (cancelled && gesture.origin) {
+                this.selectedFigure.position.copy(gesture.origin);
+                this.selectedFigure.update();
+            }
+            this.handleDragEnd(gesture);
+            if (canvas.hasPointerCapture(gesture.id)) canvas.releasePointerCapture(gesture.id);
+
+            // Native clicks also fire after captured drags. Select only on a stationary release.
+            if (!cancelled && !gesture.moved && gesture.button === 0) {
+                this.handleSelection(event);
+            }
+        };
+
+        canvas.addEventListener("pointerdown", event => {
+            if (active || !event.isPrimary || ![0, 2].includes(event.button)) return;
+            canvas.setPointerCapture(event.pointerId);
+            this.handleDragStart(event);
+            active = {
+                id: event.pointerId, button: event.button,
+                x: event.clientX, y: event.clientY, moved: false,
+                origin: this.isDragging ? this.selectedFigure.position.clone() : null
+            };
+        });
+        canvas.addEventListener("pointermove", event => {
+            if (!active || active.id !== event.pointerId) return;
+            const dx = event.clientX - active.x;
+            const dy = event.clientY - active.y;
+            if (!active.moved && Math.hypot(dx, dy) < 3) return;
+            active.moved = true;
+            if (this.isDragging) this.handleDragMove(event);
+            else if (active.button === 2) this.controls.pan(dx, dy);
+            else this.controls.orbit(dx, dy);
+            active.x = event.clientX;
+            active.y = event.clientY;
+        });
+        canvas.addEventListener("pointerup", event => finish(event, false));
+        canvas.addEventListener("pointercancel", event => finish(event, true));
+        canvas.addEventListener("lostpointercapture", event => finish(event, true));
+        window.addEventListener("blur", event => finish(event, true));
+        window.addEventListener("keydown", event => {
+            if (event.key === "Escape") finish(event, true);
+        });
+        canvas.addEventListener("contextmenu", event => event.preventDefault());
+        canvas.addEventListener("wheel", event => {
+            event.preventDefault();
+            if (!active) this.controls.zoom(event.deltaY);
+        }, { passive: false });
     }
 
     handleSelection(event) {
@@ -116,6 +156,7 @@ export default class Engine {
 
         this.isDragging =
             event.button === 0 &&
+            this.selectedFigure != null &&
             this.getFigureAt(event) === this.selectedFigure;
 
         if (!this.isDragging || !this.updateDragIntersection(event)) {
@@ -170,7 +211,7 @@ export default class Engine {
         this.camera.aspect = width / height;
         this.camera.updateProjectionMatrix();
 
-        this.renderer.setSize(width, height);
+        this.renderer.setSize(width, height, false);
 
     }
 

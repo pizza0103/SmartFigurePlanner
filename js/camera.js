@@ -11,11 +11,8 @@ export function createCamera(width, height) {
     camera.position.set(5, 5, 5);
 
     camera.lookAt(0, 0, 0);
-    
-    camera.userData.radius = 8;
 
-    camera.userData.theta = Math.PI / 4;
-
-    camera.userData.phi = Math.PI / 4;
+    const { radius, theta, phi } = new THREE.Spherical().setFromVector3(camera.position);
+    Object.assign(camera.userData, { radius, theta, phi });
     return camera;
 }

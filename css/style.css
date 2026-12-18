@@ -8,6 +8,7 @@
 body{
     width:100vw;
     height:100vh;
+    height:100dvh;
     overflow:hidden;
     background:#edf3f8;
 }
@@ -35,6 +36,7 @@ header{
 /* 가운데 */
 main{
     flex:1;
+    min-height:0;
     display:flex;
 }
 
@@ -49,6 +51,8 @@ main{
 /* 가운데 3D 화면 */
 #viewer{
     flex:1;
+    min-width:0;
+    min-height:0;
     position:relative;
     overflow:hidden;
     background:#dfeaf5;
@@ -71,4 +75,39 @@ footer{
     align-items:center;
     padding-left:15px;
     font-size:14px;
+}
+
+#viewer canvas {
+    touch-action: none;
+}
+
+@media (max-width: 900px) {
+    header {
+        height: 54px;
+        padding: 0 16px;
+        font-size: clamp(10px, 3.4vw, 14px);
+    }
+
+    main {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: auto minmax(0, 1fr);
+    }
+
+    #figure-panel, #setting-panel {
+        grid-row: 1;
+        width: auto;
+        padding: 10px 16px;
+        font-size: 14px;
+        border-bottom: 1px solid #ddd;
+    }
+
+    #viewer {
+        grid-column: 1 / -1;
+        grid-row: 2;
+    }
+
+    footer {
+        height: 30px;
+    }
 }
