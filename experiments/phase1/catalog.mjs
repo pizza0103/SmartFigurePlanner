@@ -28,7 +28,7 @@ export function lookup(index, code) {
 
 // An unlabeled triple can flag a discrepancy but can never assign an axis.
 export function reviewAxes(p) {
-  if (!['figure', 'acrylic_stand'].includes(p.category)) return [...missing];
+  if (!['figure', 'acrylic_stand'].includes(p.category) && p.scope !== 'approx-zaku-subgroup-height') return [...missing];
   return p.officialMm.map((x, i) => measurable(x) && p.crossMm[i] === x &&
     (!p.unorderedMm || p.unorderedMm.includes(x)) ? x : null);
 }
@@ -53,13 +53,13 @@ function summarize(rows) {
 function publicURL(s) {
   const u = new URL(s);
   assert.ok(u.protocol === 'https:' && !u.username && !u.password && !u.hash);
-  assert.ok([...u.searchParams.keys()].every(k => ['gcode', 'jan_code'].includes(k)));
+  assert.ok([...u.searchParams.keys()].every(k => ['gcode', 'jan_cd'].includes(k)));
   return u.hostname;
 }
 
 export function audit(m) {
   const rows = m.products;
-  assert.equal(m.snapshot, 'P1-01');
+  assert.equal(m.snapshot, 'P1-02');
   assert.deepEqual(m.axes, ['width', 'height', 'depth']);
   assert.equal(m.units, 'mm');
   assert.deepEqual(m.recognitionAllowlist, []);
@@ -95,8 +95,11 @@ export function audit(m) {
       assert.equal(p.sku, null);
       assert.equal(p.skuKind, null);
       assert.ok(p.cross.endsWith('/' + p.retailerId));
-      assert.deepEqual(p.officialMm, missing);
-      assert.deepEqual(p.crossMm, missing);
+      if (p.dimensionCross) publicURL(p.dimensionCross);
+      const h = { 'approx-series-height-retailer-variant': 70, 'approx-zaku-subgroup-height': 52 };
+      const expected = [null, h[p.scope] ?? null, null];
+      assert.deepEqual(p.officialMm, expected);
+      assert.deepEqual(p.crossMm, expected);
     } else {
       assert.equal(p.skuKind, 'GTIN-13');
       assert.ok(validGTIN(p.sku));

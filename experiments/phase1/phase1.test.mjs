@@ -10,8 +10,8 @@ const item = id => products.find(p => p.id === id);
 
 test('frozen cohort with separate evidence levels', () => {
   const { all, byCategory } = audit(manifest);
-  assert.deepEqual(all.officialWHD, [20, 24, 12]);
-  assert.deepEqual(all.shelfCandidateWHD, [8, 16, 12]);
+  assert.deepEqual(all.officialWHD, [20, 26, 12]);
+  assert.deepEqual(all.shelfCandidateWHD, [8, 17, 12]);
   assert.equal(all.completeShelfCandidates, 8);
   assert.equal(all.packageTriples, 5);
   assert.deepEqual(all.physicallyVerifiedWHD, [0, 0, 0]);
@@ -38,7 +38,8 @@ test('conflicts, unordered triples and packages do not fill axes', () => {
   assert.deepEqual(reviewAxes(item('A02')), [null, 120, 30]);
   assert.deepEqual(reviewAxes(item('A03')), [75, 120, 30]);
   assert.deepEqual(reviewAxes(item('F05')), [null, 230, null]);
-  for (const p of products.filter(p => ['keyring', 'gashapon'].includes(p.category)))
+  assert.deepEqual(reviewAxes(item('G08')), [null, 52, null]);
+  for (const p of products.filter(p => ['keyring', 'gashapon'].includes(p.category) && p.id !== 'G08'))
     assert.deepEqual(reviewAxes(p), [null, null, null]);
 });
 

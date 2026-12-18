@@ -1,5 +1,5 @@
 {
-  "snapshot": "P1-01",
+  "snapshot": "P1-02",
   "reviewedOn": "2026-12-18",
   "timeZone": "Asia/Seoul",
   "axes": [
@@ -199,7 +199,7 @@
       "variant": "ノーマル",
       "sku": null,
       "skuKind": null,
-      "source": "https://gashapon.jp/products/detail.php?jan_code=4549660774419000",
+      "source": "https://parks2.bandainamco-am.co.jp/item/PRE_4549660774419.html",
       "cross": "https://www.suruga-ya.jp/product/detail/601137891",
       "scope": "retail-variant-only",
       "officialMm": [null, null, null],
@@ -222,7 +222,7 @@
       "variant": "アルビノピルバラナメハダタマオヤモリ",
       "sku": null,
       "skuKind": null,
-      "source": "https://gashapon.jp/products/detail.php?jan_code=4570118027610000",
+      "source": "https://parks2.bandainamco-am.co.jp/category/GASHAPON_SHIPPING/PRE_4570118027610.html",
       "cross": "https://www.suruga-ya.jp/product/detail/601156661",
       "scope": "retail-variant-only",
       "officialMm": [null, null, null],
@@ -245,7 +245,7 @@
       "variant": "セグロアシナガバチ",
       "sku": null,
       "skuKind": null,
-      "source": "https://gashapon.jp/products/detail.php?jan_code=4582769847745000",
+      "source": "https://www.bandai.co.jp/catalog/item.php?jan_cd=4582769847745000",
       "cross": "https://www.suruga-ya.jp/product/detail/601201539",
       "scope": "retail-variant-only",
       "officialMm": [null, null, null],
@@ -268,7 +268,7 @@
       "variant": "ユキヒョウ",
       "sku": null,
       "skuKind": null,
-      "source": "https://gashapon.jp/products/detail.php?jan_code=4582769890147000",
+      "source": "https://parks2.bandainamco-am.co.jp/category/GASHAPON_PRICE/ITEM_A4582769890147.html",
       "cross": "https://www.suruga-ya.jp/product/detail/601197461",
       "scope": "retail-variant-only",
       "officialMm": [null, null, null],
@@ -291,7 +291,7 @@
       "variant": "ミカドミンミン",
       "sku": null,
       "skuKind": null,
-      "source": "https://www.gashapon.jp/products/detail.php?jan_code=4582769720031000",
+      "source": "https://parks2.bandainamco-am.co.jp/category/GASHAPON_SAITAN/ITEM_4582769720031.html",
       "cross": "https://www.suruga-ya.jp/product/detail/601168122",
       "scope": "retail-variant-only",
       "officialMm": [null, null, null],
@@ -314,11 +314,11 @@
       "variant": "仮面ライダー剣 EP34",
       "sku": null,
       "skuKind": null,
-      "source": "https://gashapon.jp/products/detail.php?jan_code=4582769898440000",
+      "source": "https://parks2.bandainamco-am.co.jp/item/PRE_4582769898440.html",
       "cross": "https://www.suruga-ya.jp/product/detail/601211803",
-      "scope": "retail-variant-only",
-      "officialMm": [null, null, null],
-      "crossMm": [null, null, null],
+      "scope": "approx-series-height-retailer-variant",
+      "officialMm": [null, 70, null],
+      "crossMm": [null, 70, null],
       "packageAsListedMm": null,
       "verifiedMm": [null, null, null],
       "catalogImage": "no-grant",
@@ -337,7 +337,7 @@
       "variant": "ショッカー戦闘員A",
       "sku": null,
       "skuKind": null,
-      "source": "https://gashapon.jp/products/detail.php?jan_code=4570118197016000",
+      "source": "https://parks2.bandainamco-am.co.jp/item/PRE_4570118197016.html",
       "cross": "https://www.suruga-ya.jp/product/detail/601221214",
       "scope": "retail-variant-only",
       "officialMm": [null, null, null],
@@ -350,7 +350,8 @@
       "retailerApprox": {
         "measure": "series-height",
         "mm": 120
-      }
+      },
+      "seriesSizeRangeMm": [120, 140]
     },
     {
       "id": "G08",
@@ -360,11 +361,11 @@
       "variant": "量産型ザクII",
       "sku": null,
       "skuKind": null,
-      "source": "https://www.gashapon.jp/products/detail.php?jan_code=4582769918063000",
+      "source": "https://parks2.bandainamco-am.co.jp/category/GASHAPON_TOP_TAG/PRE_4582769918063.html",
       "cross": "https://www.suruga-ya.jp/product/detail/601211224",
-      "scope": "retail-variant-only",
-      "officialMm": [null, null, null],
-      "crossMm": [null, null, null],
+      "scope": "approx-zaku-subgroup-height",
+      "officialMm": [null, 52, null],
+      "crossMm": [null, 52, null],
       "packageAsListedMm": null,
       "verifiedMm": [null, null, null],
       "catalogImage": "no-grant",
@@ -373,7 +374,8 @@
       "retailerApprox": {
         "measure": "height-range",
         "mm": [52, 60]
-      }
+      },
+      "dimensionCross": "https://hobby.dengeki.com/news/2871939/"
     },
     {
       "id": "A01",

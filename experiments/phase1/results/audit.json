@@ -1,0 +1,573 @@
+{
+  "snapshot": "P1-02",
+  "sha256LF": "ea7890336a10f1d687e0289ac82493d769f0762925d63f0b1c51c5e46610d58e",
+  "node": "v24.20.0",
+  "platform": "win32",
+  "evidence": {
+    "all": {
+      "n": 32,
+      "exactCodes": 24,
+      "officialWHD": [
+        20,
+        26,
+        12
+      ],
+      "completeOfficial": 12,
+      "agreeingWHD": [
+        16,
+        26,
+        12
+      ],
+      "shelfCandidateWHD": [
+        8,
+        17,
+        12
+      ],
+      "completeShelfCandidates": 8,
+      "physicallyVerifiedWHD": [
+        0,
+        0,
+        0
+      ],
+      "packageTriples": 5,
+      "authorizedPhotos": 0
+    },
+    "byCategory": {
+      "figure": {
+        "n": 8,
+        "exactCodes": 8,
+        "officialWHD": [
+          4,
+          8,
+          4
+        ],
+        "completeOfficial": 4,
+        "agreeingWHD": [
+          4,
+          8,
+          4
+        ],
+        "shelfCandidateWHD": [
+          4,
+          8,
+          4
+        ],
+        "completeShelfCandidates": 4,
+        "physicallyVerifiedWHD": [
+          0,
+          0,
+          0
+        ],
+        "packageTriples": 0,
+        "authorizedPhotos": 0
+      },
+      "gashapon": {
+        "n": 8,
+        "exactCodes": 0,
+        "officialWHD": [
+          0,
+          2,
+          0
+        ],
+        "completeOfficial": 0,
+        "agreeingWHD": [
+          0,
+          2,
+          0
+        ],
+        "shelfCandidateWHD": [
+          0,
+          1,
+          0
+        ],
+        "completeShelfCandidates": 0,
+        "physicallyVerifiedWHD": [
+          0,
+          0,
+          0
+        ],
+        "packageTriples": 0,
+        "authorizedPhotos": 0
+      },
+      "acrylic_stand": {
+        "n": 8,
+        "exactCodes": 8,
+        "officialWHD": [
+          8,
+          8,
+          8
+        ],
+        "completeOfficial": 8,
+        "agreeingWHD": [
+          4,
+          8,
+          8
+        ],
+        "shelfCandidateWHD": [
+          4,
+          8,
+          8
+        ],
+        "completeShelfCandidates": 4,
+        "physicallyVerifiedWHD": [
+          0,
+          0,
+          0
+        ],
+        "packageTriples": 3,
+        "authorizedPhotos": 0
+      },
+      "keyring": {
+        "n": 8,
+        "exactCodes": 8,
+        "officialWHD": [
+          8,
+          8,
+          0
+        ],
+        "completeOfficial": 0,
+        "agreeingWHD": [
+          8,
+          8,
+          0
+        ],
+        "shelfCandidateWHD": [
+          0,
+          0,
+          0
+        ],
+        "completeShelfCandidates": 0,
+        "physicallyVerifiedWHD": [
+          0,
+          0,
+          0
+        ],
+        "packageTriples": 2,
+        "authorizedPhotos": 0
+      }
+    },
+    "shelf": {
+      "n": 24,
+      "exactCodes": 16,
+      "officialWHD": [
+        12,
+        18,
+        12
+      ],
+      "completeOfficial": 12,
+      "agreeingWHD": [
+        8,
+        18,
+        12
+      ],
+      "shelfCandidateWHD": [
+        8,
+        17,
+        12
+      ],
+      "completeShelfCandidates": 8,
+      "physicallyVerifiedWHD": [
+        0,
+        0,
+        0
+      ],
+      "packageTriples": 3,
+      "authorizedPhotos": 0
+    },
+    "disputed": [
+      "A01",
+      "A02",
+      "A04",
+      "A05"
+    ]
+  },
+  "recognition": {
+    "supportedWithRights": [],
+    "unsupportedNoIndividualCode": 8,
+    "blockedNoPhoto": 24,
+    "methods": [
+      {
+        "method": "image",
+        "status": "BLOCKED",
+        "requests": 0,
+        "top1": null,
+        "top3": null,
+        "noMatchRate": null,
+        "dimensionAccuracy": null,
+        "dimensionCoverage": null,
+        "latencyMs": null,
+        "costPerRequest": null,
+        "confirmedRegistrations": 0,
+        "confirmationMs": null,
+        "manualFallbackRate": null
+      },
+      {
+        "method": "image+ocr",
+        "status": "BLOCKED",
+        "requests": 0,
+        "top1": null,
+        "top3": null,
+        "noMatchRate": null,
+        "dimensionAccuracy": null,
+        "dimensionCoverage": null,
+        "latencyMs": null,
+        "costPerRequest": null,
+        "confirmedRegistrations": 0,
+        "confirmationMs": null,
+        "manualFallbackRate": null
+      },
+      {
+        "method": "image+ocr/barcode+catalog",
+        "status": "BLOCKED",
+        "requests": 0,
+        "top1": null,
+        "top3": null,
+        "noMatchRate": null,
+        "dimensionAccuracy": null,
+        "dimensionCoverage": null,
+        "latencyMs": null,
+        "costPerRequest": null,
+        "confirmedRegistrations": 0,
+        "confirmationMs": null,
+        "manualFallbackRate": null
+      }
+    ]
+  },
+  "apiSpend": 0,
+  "typedCodeControl": {
+    "knownRoutedToReview": 24,
+    "unknownRoutedToManual": 2,
+    "noCodeExcluded": 8,
+    "changedManifest": false,
+    "warmupBatches": 10,
+    "queriesPerBatch": 13000,
+    "microsecondsPerQuery": {
+      "n": 50,
+      "mean": 0.135434,
+      "median": 0.119042,
+      "p95": 0.217662
+    }
+  },
+  "items": [
+    {
+      "id": "F01",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        260,
+        264,
+        254
+      ]
+    },
+    {
+      "id": "F02",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        212,
+        281,
+        207
+      ]
+    },
+    {
+      "id": "F03",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        220,
+        250,
+        165
+      ]
+    },
+    {
+      "id": "F04",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        194,
+        290,
+        196
+      ]
+    },
+    {
+      "id": "F05",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        230,
+        null
+      ]
+    },
+    {
+      "id": "F06",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        260,
+        null
+      ]
+    },
+    {
+      "id": "F07",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        245,
+        null
+      ]
+    },
+    {
+      "id": "F08",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        225,
+        null
+      ]
+    },
+    {
+      "id": "G01",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "G02",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "G03",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "G04",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "G05",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "G06",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "G07",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "G08",
+      "lookup": "UNSUPPORTED",
+      "recognition": "UNSUPPORTED",
+      "shelfCandidateMm": [
+        null,
+        52,
+        null
+      ]
+    },
+    {
+      "id": "A01",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        120,
+        30
+      ]
+    },
+    {
+      "id": "A02",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        120,
+        30
+      ]
+    },
+    {
+      "id": "A03",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        75,
+        120,
+        30
+      ]
+    },
+    {
+      "id": "A04",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        120,
+        30
+      ]
+    },
+    {
+      "id": "A05",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        120,
+        30
+      ]
+    },
+    {
+      "id": "A06",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        80,
+        130,
+        25
+      ]
+    },
+    {
+      "id": "A07",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        140,
+        280,
+        100
+      ]
+    },
+    {
+      "id": "A08",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        190,
+        280,
+        100
+      ]
+    },
+    {
+      "id": "K01",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "K02",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "K03",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "K04",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "K05",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "K06",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "K07",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    },
+    {
+      "id": "K08",
+      "lookup": "review",
+      "recognition": "BLOCKED",
+      "shelfCandidateMm": [
+        null,
+        null,
+        null
+      ]
+    }
+  ]
+}
