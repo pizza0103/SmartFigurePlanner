@@ -71,6 +71,7 @@ export default class Engine {
             }
         };
 
+        this.cancelGesture = () => finish({}, true);
         canvas.addEventListener("pointerdown", event => {
             if (active || !event.isPrimary || ![0, 2].includes(event.button)) return;
             canvas.setPointerCapture(event.pointerId);

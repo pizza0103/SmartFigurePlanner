@@ -5,7 +5,7 @@ const field = key => "#placement [name=" + key + "]";
 const apply = "#placement .primary";
 const text = (page,key) => page.inputValue(field(key));
 
-async function register(page,name,options = {}) {
+export async function register(page,name,options = {}) {
     await page.click("#add");
     await page.fill("#editor [name=name]", name);
     if (options.virtual) await page.selectOption("[name=status]", "wishlist");
@@ -19,7 +19,7 @@ async function register(page,name,options = {}) {
     await page.click("#editor .primary");
 }
 
-async function place(page,index,x,level=0) {
+export async function place(page,index,x,level=0) {
     await page.locator(button).nth(index).click();
     await page.selectOption(field("surface"), { index:level });
     await page.fill(field("x"),String(x));
@@ -27,7 +27,7 @@ async function place(page,index,x,level=0) {
 }
 
 // Project a known point on the default cabinet's front-facing box in CSS pixels.
-async function front(page,settle) {
+export async function front(page,settle) {
     await page.click("#front");
     await settle(page);
     const r = await page.locator("canvas").boundingBox();

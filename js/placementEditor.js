@@ -6,7 +6,7 @@ import { PlacementView } from "./cabinet/placementView.js";
 const $ = selector => document.querySelector(selector);
 const coordinates = ({ surfaceId, positionMm: { x,z }, rotationDeg }) => ({ surfaceId,x,z,rotationDeg });
 
-function decide(title, lines, action, accept, cancel = () => {}) {
+export function decide(title, lines, action, accept, cancel = () => {}) {
     const dialog = $("#decision");
     $("#question").textContent = title;
     $("#consequences").replaceChildren(...lines.map(line => {
@@ -146,7 +146,13 @@ export function placementEditor(engine, read, update, view) {
         const confirm = () => {
             const options = {allowOverlap:result.overlaps.length > 0};
             const project = old ? move(read(),old.placement.id,t,options) : place(read(),unitId,t,options);
-            update(project);
+            try {
+                update(project);
+                if (selected) close();
+            } catch (error) {
+                rollback(error.message);
+                return;
+            }
             message(result.item.name + " · " + (result.overlaps.length ? "겹침 허용됨" :
                 result.state === "unknown" ? "임시 배치 · 치수 확인 필요" : "배치 완료"),result.state);
         };
@@ -251,7 +257,7 @@ export function placementEditor(engine, read, update, view) {
         else rollback("선반을 선택해 주세요.");
     };
 
-    function appendControls(li,item) {
+    function appendControls(li,item,display) {
         if (item.category === "keyring") {
             const note = document.createElement("p");
             note.className = "hint";
@@ -283,7 +289,7 @@ export function placementEditor(engine, read, update, view) {
                 (result ? describe(result) : "미배치") +
                 (conflicts.length && units.length > 1 ? " · 겹침 경고 " + conflicts.map(u=>"#"+(units.indexOf(u)+1)).join(", ") : "");
         }
-        select.value = (units.find(u => !current(u.id)) ?? units[0]).id;
+        select.value = (units.find(u => !!current(u.id) === (display === "placed")) ?? units[0]).id;
         select.onchange = refresh;
         refresh();
         button.onclick = () => open(select.value);

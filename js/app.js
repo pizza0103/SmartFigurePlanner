@@ -1,19 +1,23 @@
-import { placementEditor, confirmChange } from "./placementEditor.js";
+import { projectPanel } from "./projectPanel.js";
+import { placementEditor, confirmChange, decide } from "./placementEditor.js";
 import Engine from "./engine.js";
 import { demo } from "./demo.js";
 import { cabinetGeometry } from "./domain/cabinet.js";
-import { axes, sources, categories, createProject, reviewCabinet, register, reviewEdit, dimension } from "./domain/project.js";
+import { axes, sources, categories, createProject, reviewCabinet, register, reviewEdit, reviewDelete, filterCollection, dimension } from "./domain/project.js";
 
 const $ = selector => document.querySelector(selector);
 const engine = new Engine();
 if (new URLSearchParams(location.search).get("demo") === "1") demo(engine);
 else planner();
 
-function planner() {
-    let project = createProject("내 장식장", {
+async function planner() {
+    $("#app").inert = true;
+    const blank = () => createProject("내 장식장", {
         type: "integrated", modules: 1, levels: 4, widthMm: 900, heightMm: 1500,
         depthMm: 420, panelMm: 18, shelfMm: 16
     });
+    const projects = await projectPanel(blank,render,()=>engine.cancelGesture?.(),hasDraft);
+    let project = projects.project;
     const form = $("#cabinet");
     const fields = form.elements;
     const editor = $("#editor");
@@ -24,6 +28,12 @@ function planner() {
     let editing = null;
     const numbers = ["widthMm","heightMm","depthMm","panelMm","shelfMm","levels","modules"];
     for (const key of [...numbers,"type"]) fields[key].value = project.cabinet[key];
+
+    function hasDraft() {
+        return !$("#inspector").hidden || fields.type.value !== project.cabinet.type ||
+            numbers.some(k => (k !== "modules" || fields.type.value === "modular") &&
+                fields[k].valueAsNumber !== project.cabinet[k]);
+    }
 
     function view(tab) {
         if (tab !== "stage") placements.close();
@@ -68,11 +78,26 @@ function planner() {
     mode();
     applyGeometry(true);
 
-    function update(next) {
+    function render(next,switched) {
+        const onlyName = !switched && project.name !== next.name;
+        const rebuild = switched || JSON.stringify(project.cabinet) !== JSON.stringify(next.cabinet);
         project = next;
+        if (onlyName) return;
+        if (rebuild) {
+            for (const key of [...numbers,"type"]) fields[key].value = project.cabinet[key];
+            $("#cabinet .error").textContent = "";
+            mode();
+            applyGeometry();
+        }
+        if (switched) {
+            $("#filters").reset();
+            view("stage");
+        }
         placements.sync();
         renderLibrary();
     }
+
+    const update = projects.commit;
     const placements = placementEditor(engine, () => project, update, view);
 
     form.onchange = mode;
@@ -86,7 +111,6 @@ function planner() {
             confirmChange(reviewCabinet(project, spec), next => {
                 update(next);
                 $("#cabinet .error").textContent = "";
-                applyGeometry();
                 view("stage");
             });
         } catch (error) {
@@ -102,7 +126,10 @@ function planner() {
         event.currentTarget.setAttribute("aria-pressed", !guides.hidden);
     };
 
-    for (const key of categories) inputs.category.add(new Option(labels[key], key));
+    for (const key of categories) {
+        inputs.category.add(new Option(labels[key], key));
+        $("#category-filter").add(new Option(labels[key], key));
+    }
     for (const [i,key] of axes.entries()) {
         const name = ["너비 X", "높이 Y", "깊이 Z"][i];
         const row = document.createElement("div");
@@ -124,6 +151,7 @@ function planner() {
     function openItem(item) {
         editing = item?.id ?? null;
         itemForm.reset();
+        $("#delete-item").hidden = !editing;
         $("#collectible .error").textContent = "";
         $("#editor-title").textContent = editing ? "수집품 수정" : "수집품 등록";
         $("#collectible .primary").textContent = editing ? "수정 적용" : "등록";
@@ -139,7 +167,13 @@ function planner() {
     function renderLibrary() {
         $("#count").textContent = project.collectibles.length;
         $("#empty").hidden = project.collectibles.length > 0;
-        $("#items").replaceChildren(...project.collectibles.map(item => {
+        const display = $("#display-filter").value;
+        const matches = filterCollection(project,{
+            query:$("#search").value, category:$("#category-filter").value, status:$("#status-filter").value, display
+        });
+        $("#filters").hidden = !project.collectibles.length;
+        $("#no-match").hidden = !project.collectibles.length || matches.length > 0;
+        $("#items").replaceChildren(...matches.map(item => {
             const li = document.createElement("li");
             const button = document.createElement("button");
             const title = document.createElement("strong");
@@ -159,11 +193,27 @@ function planner() {
             button.onclick = () => openItem(item);
             button.className = "edit-item";
             li.append(button);
-            placements.appendControls(li, item);
+            placements.appendControls(li, item, display);
             return li;
         }));
     }
 
+    $("#filters").oninput = renderLibrary;
+    $("#filters").onsubmit = event => event.preventDefault();
+    $("#clear-filters").onclick = () => { $("#filters").reset(); renderLibrary(); };
+    $("#delete-item").onclick = () => {
+        const item = project.collectibles.find(c => c.id === editing);
+        const plan = reviewDelete(project,editing);
+        const lines = [item.name + " · " + item.quantity + "개와 배치 " + plan.removals.length + "건을 삭제합니다."];
+        for (const {placement,shelf,ordinal} of plan.affected) {
+            if (plan.removals.includes(placement.id))
+                lines.push("#" + ordinal + " · " + shelf + "칸 · X " + placement.positionMm.x + " / Z " + placement.positionMm.z);
+        }
+        decide("수집품을 삭제할까요?",lines,"수집품 삭제",()=>{
+            update(plan.apply({confirm:true,removeAffected:true}));
+            editor.close();
+        });
+    };
     $("#add").onclick = () => openItem(null);
     $("#cancel").onclick = () => editor.close();
     itemForm.onsubmit = event => {
@@ -178,8 +228,12 @@ function planner() {
             const data = { name: inputs.namedItem("name").value, category: inputs.category.value,
                 status: inputs.status.value, quantity: inputs.quantity.valueAsNumber, dimensions };
             const apply = next => {
-                update(next);
-                editor.close();
+                try {
+                    update(next);
+                    editor.close();
+                } catch (error) {
+                    $("#collectible .error").textContent = error.message;
+                }
             };
             if (editing) confirmChange(reviewEdit(project, editing, data), apply);
             else apply(register(project, data));
@@ -187,4 +241,6 @@ function planner() {
             $("#collectible .error").textContent = error.message;
         }
     };
+    renderLibrary();
+    $("#app").inert = false;
 }

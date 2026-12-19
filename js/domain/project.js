@@ -36,7 +36,7 @@ function record(value, keys) {
         "프로젝트 필드가 올바르지 않습니다.");
 }
 
-function validate(project) {
+export function validate(project) {
     record(project, ["schemaVersion", "id", "name", "cabinet", "products", "collectibles", "units", "placements"]);
     check(project.schemaVersion === 1, "지원하지 않는 프로젝트 버전입니다.");
     label(project.name);
@@ -97,7 +97,7 @@ function validate(project) {
     }
     for (const result of inspect(project)) {
         check(!["outside","unsupported"].includes(result.state), feedback(result));
-        const accepted = result.placement.overlapWith ?? [];
+        const { overlapWith: accepted = [] } = result.placement;
         check(Array.isArray(accepted) && accepted.length === result.overlaps.length &&
             result.overlaps.every(id => accepted.includes(id)), "겹침 확인이 필요합니다.");
     }
@@ -145,6 +145,37 @@ export function reviewEdit(project, id, input) {
     return reviewChange(project, upsert(project, previous, input), id);
 }
 
+export function rename(project, name) {
+    return validate({ ...project, name: label(name) });
+}
+
+export function reviewDelete(project, id) {
+    check(project.collectibles.some(c => c.id === id), "수집품을 찾을 수 없습니다.");
+    const next = { ...project,
+        collectibles: project.collectibles.filter(c => c.id !== id),
+        units: project.units.filter(u => u.collectibleId !== id) };
+    const plan = reviewChange(project, next, id);
+    return { ...plan, apply(options) {
+        check(options?.confirm === true, "수집품 삭제를 확인하세요.");
+        return plan.apply(options);
+    }};
+}
+
+export function filterCollection(project, { query = "", category, status, display } = {}) {
+    const term = query.trim().toLowerCase();
+    const placed = new Set(project.placements.map(p => p.unitId));
+    const counts = new Map();
+    for (const u of project.units) {
+        if (placed.has(u.id)) counts.set(u.collectibleId,(counts.get(u.collectibleId) ?? 0)+1);
+    }
+    return project.collectibles.filter(c => {
+        const n = counts.get(c.id) ?? 0;
+        return (!category || c.category === category) && (!status || c.status === status)
+            && c.name.toLowerCase().includes(term)
+            && (display !== "placed" || n > 0) && (display !== "unplaced" || n < c.quantity);
+    });
+}
+
 export const serialize = project => JSON.stringify(validate(project));
 export const deserialize = json => validate(JSON.parse(json));
 
@@ -173,7 +204,7 @@ function reviewChange(project, next, editedId) {
     for (const { item, placement } of previous) {
         const replacement = items.get(units.get(placement.unitId));
         if (!replacement || replacement.category === "keyring") {
-            affected.push({ placement, item, reason: !replacement ? "수량 감소" : "키링 전환" });
+            affected.push({ placement, item, reason: !replacement ? (items.has(item.id) ? "수량 감소" : "수집품 삭제") : "키링 전환" });
             removals.push(placement.id);
             continue;
         }

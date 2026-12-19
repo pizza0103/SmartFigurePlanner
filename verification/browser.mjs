@@ -1,3 +1,4 @@
+import { persistenceChecks } from "./persistence.mjs";
 import { placementChecks } from "./placement.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
@@ -16,10 +17,11 @@ const settle = page => page.evaluate(() => new Promise(resolve =>
 const capture = (page, name) => page.screenshot({ path: output + "/" + name + ".png", scale: "css" });
 
 async function check(name, run, options = {}, demo = true) {
-    const page = await browser.newPage({ viewport: desktop, ...options });
+    const context = await browser.newContext({ viewport: desktop, ...options });
+    const page = await context.newPage();
     const errors = [];
-    page.on("pageerror", error => errors.push(error.message));
-    page.on("response", response => {
+    context.on("weberror", event => errors.push(event.error().message));
+    context.on("response", response => {
         if (response.status() >= 400) errors.push(response.status() + " " + response.url());
     });
     try {
@@ -34,7 +36,7 @@ async function check(name, run, options = {}, demo = true) {
         failures++;
         console.error("FAIL", name, error.message, errors);
     } finally {
-        await page.close();
+        await context.close();
     }
 }
 
@@ -230,8 +232,12 @@ try {
         assert.equal(await text("#outer"), "720 × 4000 × 350");
         assert.equal(await page.locator("#surfaces p").count(), 10);
         assert.match(await text("#items"), /구매 예정 3개/);
+        await page.waitForSelector('#save-state[data-mode="saved"]');
         await page.reload();
-        assert.equal(await text("#count"), "0");
+        await page.locator("canvas").waitFor();
+        assert.equal(await text("#count"), "1");
+        assert.equal(await text("#outer"), "720 × 4000 × 350");
+        assert.match(await text("#items"), /구매 예정 3개/);
     }, {}, false);
 
     await check("responsive planner, mobile registration and edits", async page => {
@@ -264,6 +270,7 @@ try {
         await layout(page);
     }, phone, false);
     await placementChecks({check,settle,capture,drag,layout,phone});
+    await persistenceChecks({check,settle,capture,drag,layout,phone});
     assert.equal(failures, 0, failures + " browser checks failed");
 } finally {
     await browser?.close();
