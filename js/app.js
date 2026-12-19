@@ -41,7 +41,25 @@ async function planner() {
         for (const button of document.querySelectorAll("nav button"))
             button.setAttribute("aria-pressed", button.dataset.tab === tab);
     }
-    for (const button of document.querySelectorAll("nav button")) button.onclick = () => view(button.dataset.tab);
+    for (const button of document.querySelectorAll("nav button")) {
+        // A swipe on the canvas may suppress the next synthesized click on touch devices.
+        // Accept a primary tap that ends on its original button, never a swipe or cancellation.
+        let press;
+        button.onpointerdown = event => {
+            if (event.pointerType === "touch" && event.isPrimary) press = event;
+        };
+        button.onpointercancel = () => { press = null; };
+        button.onpointerup = event => {
+            if (press?.pointerId !== event.pointerId) return;
+            const distance = Math.hypot(event.clientX-press.clientX,event.clientY-press.clientY);
+            press = null;
+            if (distance < 8 && document.elementFromPoint(event.clientX,event.clientY) === button)
+                view(button.dataset.tab);
+        };
+        button.onclick = () => {
+            if ($("main").dataset.view !== button.dataset.tab) view(button.dataset.tab);
+        };
+    }
 
     function mode() {
         const modular = fields.type.value === "modular";

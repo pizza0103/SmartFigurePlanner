@@ -414,6 +414,18 @@ export async function persistenceChecks({check,settle,capture,drag,layout,phone}
     });
 
     await planner("mobile projects, manual save, reopen and touch history",async page=>{
+        // A touch can deliver pointer events without the usual follow-up click.
+        const tab = page.locator("[data-tab=library]");
+        const r = await tab.boundingBox();
+        const tap = {pointerId:25,pointerType:"touch",isPrimary:true,clientX:r.x+15,clientY:r.y+15};
+        await tab.dispatchEvent("pointerdown",tap);
+        await tab.dispatchEvent("pointercancel",tap);
+        await tab.dispatchEvent("pointerup",tap);
+        assert.equal(await page.getAttribute("main","data-view"),"stage");
+        await tab.dispatchEvent("pointerdown",tap);
+        await tab.dispatchEvent("pointerup",tap);
+        assert.equal(await page.getAttribute("main","data-view"),"library");
+        await page.tap("[data-tab=stage]");
         await page.tap("#manage");
         await ready(page);
         await page.fill("#project-name","작은 전시");
