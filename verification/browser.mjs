@@ -14,7 +14,7 @@ const settle = page => page.evaluate(() => new Promise(resolve =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
 const capture = (page, name) => page.screenshot({ path: output + "/" + name + ".png", scale: "css" });
 
-async function check(name, run, options = {}) {
+async function check(name, run, options = {}, demo = true) {
     const page = await browser.newPage({ viewport: desktop, ...options });
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
@@ -22,7 +22,8 @@ async function check(name, run, options = {}) {
         if (response.status() >= 400) errors.push(response.status() + " " + response.url());
     });
     try {
-        await page.goto(url);
+        page.setDefaultTimeout(7000);
+        await page.goto(demo ? url + "?demo=1" : url);
         await page.locator("#viewer canvas").waitFor({ state: "attached", timeout: 10000 });
         await settle(page);
         await run(page);
@@ -165,6 +166,101 @@ try {
         await settle(page);
         assert.ok(!initial.equals(await page.screenshot()), "touch orbit inactive");
     }, phone);
+    await check("planner geometry, rejection, camera and empty project", async page => {
+        await layout(page);
+        const text = selector => page.locator(selector).innerText();
+        const scene = () => page.locator("canvas").screenshot();
+        assert.equal(await text("#outer"), "900 × 1500 × 420");
+        assert.equal(await text("#inner"), "864 × 354 × 402");
+        assert.equal(await text("#count"), "0");
+        await capture(page, "planner");
+        const initial = await scene();
+        await page.fill("[name=widthMm]", "30");
+        await page.click("#cabinet button");
+        assert.match(await text("#cabinet .error"), /너비/);
+        assert.equal(await text("#outer"), "900 × 1500 × 420");
+        assert.ok(initial.equals(await scene()), "invalid edit changed the scene");
+        await page.check("[value=modular]");
+        for (const [key,value] of Object.entries({widthMm:720, heightMm:400, depthMm:350, modules:3, levels:1}))
+            await page.fill("[name=" + key + "]", String(value));
+        await page.click("#cabinet button");
+        await settle(page);
+        assert.equal(await text("#outer"), "720 × 1200 × 350");
+        assert.equal(await text("#inner"), "684 × 364 × 332");
+        assert.equal(await page.locator("#surfaces p").count(), 3);
+        const modular = await scene();
+        assert.ok(!initial.equals(modular), "module geometry unchanged");
+        await page.click("#front");
+        assert.ok(!modular.equals(await scene()));
+        await page.click("#fit");
+        await drag(page, 520, 510, 70, 10);
+        assert.ok(!modular.equals(await scene()), "planner orbit inactive");
+        await page.click("#fit");
+        await page.click("#measure");
+        assert.ok(!await page.locator("#guides").isVisible());
+        await page.click("#measure");
+        assert.ok(await page.locator("#guides").isVisible());
+        await page.click("#add");
+        await page.fill("[name=name]", "미니어처 A");
+        await page.fill("[name=width]", "80");
+        await page.click("#editor .primary");
+        assert.match(await text("#editor .error"), /출처/);
+        await page.selectOption("[name=widthSource]", "measured");
+        await page.fill("[name=height]", "182");
+        await page.selectOption("[name=heightSource]", "manufacturer");
+        await page.fill("[name=quantity]", "2");
+        await page.click("#editor .primary");
+        assert.match(await text("#items"), /보유 2개/);
+        assert.match(await text("#items"), /80 × 182 × 미확인/);
+        assert.ok(modular.equals(await scene()), "registration should not place anything");
+        await page.click("#items button");
+        assert.equal(await page.inputValue("[name=widthSource]"), "measured");
+        await page.selectOption("[name=status]", "wishlist");
+        await page.fill("[name=quantity]", "0");
+        await page.click("#editor .primary");
+        assert.match(await text("#editor .error"), /수량/);
+        await page.fill("[name=quantity]", "3");
+        await page.click("#editor .primary");
+        assert.equal(await text("#count"), "1");
+        assert.match(await text("#items"), /구매 예정 3개/);
+        await capture(page, "modular");
+        await page.fill("[name=modules]", "10");
+        await page.click("#cabinet button");
+        assert.equal(await text("#outer"), "720 × 4000 × 350");
+        assert.equal(await page.locator("#surfaces p").count(), 10);
+        assert.match(await text("#items"), /구매 예정 3개/);
+        await page.reload();
+        assert.equal(await text("#count"), "0");
+    }, {}, false);
+
+    await check("responsive planner, mobile registration and edits", async page => {
+        for (const [width,height] of [[320,568],[844,390],[960,620],[1024,768],[390,844]]) {
+            await page.setViewportSize({width,height});
+            await layout(page);
+        }
+        await capture(page, "phone");
+        await page.tap("[data-tab=settings]");
+        await page.fill("[name=levels]", "5");
+        await page.tap("#cabinet button");
+        await layout(page);
+        assert.match(await page.innerText("#stage-type"), /5칸/);
+        await page.tap("[data-tab=library]");
+        await page.tap("#add");
+        await page.fill("[name=name]", "별 모양 키링");
+        await page.selectOption("[name=category]", "keyring");
+        await page.fill("[name=height]", "55");
+        await page.selectOption("[name=heightSource]", "estimated");
+        await page.waitForTimeout(450); // Let the native tap highlight fade before capture.
+        await capture(page, "registration");
+        await page.tap("#editor .primary");
+        assert.match(await page.innerText("#items"), /치수 확인 필요/);
+        await page.tap("#items button");
+        await page.fill("[name=height]", "");
+        await page.tap("#editor .primary");
+        assert.match(await page.innerText("#items"), /미확인 × 미확인 × 미확인/);
+        await page.tap("[data-tab=stage]");
+        await layout(page);
+    }, phone, false);
     assert.equal(failures, 0, failures + " browser checks failed");
 } finally {
     await browser?.close();

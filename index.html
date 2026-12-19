@@ -2,52 +2,122 @@
 <html lang="ko">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="/css/style.css">
     <title>Smart Figure Planner</title>
-
-    <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-
-    <div id="app">
-
+<div id="app">
     <header>
-        <h1>Smart Figure Planner</h1>
+        <h1><svg width="33" height="36" viewBox="0 0 34 38" aria-hidden="true">
+            <path fill="#4257dc" d="M17 0 33 8v22l-16 8L1 30V8z"/>
+            <path fill="#a9c0ff" d="m17 0 16 8-16 8L1 8z"/>
+            <path fill="#2d3fb2" d="m17 16 16-8v22l-16 8z"/>
+            <path stroke="white" stroke-width="2" d="m1 19 16 8 16-8M17 16v22M1 8l16 8 16-8" fill="none"/>
+        </svg>Smart Figure Planner</h1>
+        <span class="temporary" title="이 탭을 닫거나 새로고침하면 작업이 사라집니다">임시 작업 · 저장 안 됨</span>
+        <a href="?demo=1" target="_blank" rel="noopener">조작 데모 ↗</a>
     </header>
-
-    <main>
-
-        <aside id="figure-panel">
-
-            피규어 목록
-
+    <nav aria-label="보기">
+        <button data-tab="settings">장식장</button><button data-tab="stage" aria-pressed="true">3D 보기</button><button data-tab="library">수집품</button>
+    </nav>
+    <main data-view="stage">
+        <aside id="settings">
+            <h2>장식장 설정</h2>
+            <form id="cabinet" novalidate>
+                <fieldset>
+                    <legend>구조</legend>
+                    <div class="modes">
+                        <label><input type="radio" name="type" value="integrated">
+                            <svg viewBox="0 0 32 36" aria-hidden="true"><path d="M4 2h24v32H4zM4 13h24M4 23h24"/></svg>일체형</label>
+                        <label><input type="radio" name="type" value="modular">
+                            <svg viewBox="0 0 32 36" aria-hidden="true"><path d="M4 2h24v8H4zM4 14h24v8H4zM4 26h24v8H4z"/></svg>적층형</label>
+                    </div>
+                </fieldset>
+                <fieldset>
+                    <legend id="size-title">전체 외경 (mm)</legend>
+                    <div class="fields">
+                        <label>너비 X<input type="number" name="widthMm"></label>
+                        <label>높이 Y<input type="number" name="heightMm"></label>
+                        <label>깊이 Z<input type="number" name="depthMm"></label>
+                    </div>
+                </fieldset>
+                <div class="fields">
+                    <label id="module-field" hidden>모듈 수<input name="modules" type="number" min="1" max="10"></label>
+                    <label><span id="level-title">칸 수</span><input name="levels" type="number" min="1" max="10"></label>
+                </div>
+                <p class="hint" id="structure-note"></p>
+                <div class="fields">
+                    <label>외판 두께 (mm)<input name="panelMm" type="number"></label>
+                    <label>선반 두께 (mm)<input name="shelfMm" type="number"></label>
+                </div>
+                <p class="error" role="alert"></p>
+                <button class="primary" type="submit">장식장 적용</button>
+            </form>
+            <section class="specs" aria-live="polite">
+                <h3>적용된 치수 <small>너비 × 높이 × 깊이 (mm)</small></h3>
+                <dl><dt>전체 외경</dt><dd id="outer"></dd><dt>칸 내경</dt><dd id="inner"></dd></dl>
+                <details><summary id="summary"></summary><div id="surfaces"></div></details>
+            </section>
+            <a class="mobile-demo" href="?demo=1" target="_blank" rel="noopener">큐브 조작 데모 열기 ↗</a>
         </aside>
-
-        <section id="viewer">
-
-            3D Viewer
-
+        <section id="stage" aria-label="장식장 미리보기">
+            <div class="stage-head">
+                <div><strong id="stage-name"></strong><span id="stage-type"></span></div>
+                <div class="tools">
+                    <button id="fit" aria-label="기본 시점" title="기본 시점"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/><circle cx="12" cy="12" r="3"/></svg></button>
+                    <button id="front">정면</button>
+                    <button id="measure" aria-pressed="true">치수</button>
+                </div>
+            </div>
+            <div class="scene"><div id="viewer"></div><svg id="guides" aria-hidden="true"></svg></div>
+            <div class="stage-foot">
+                <div class="legend"><b>mm</b><span id="stage-size"></span></div>
+                <span class="mouse">드래그 회전 · 우클릭 이동 · 휠 확대</span>
+                <span class="touch">한 손가락으로 회전</span>
+            </div>
         </section>
-
-        <aside id="setting-panel">
-
-            설정
-
+        <aside id="library">
+            <h2>내 수집품 <span id="count">0</span></h2>
+            <button class="primary" id="add">＋ 수집품 등록</button>
+            <div id="empty">
+                <svg viewBox="0 0 138 112" width="138" height="112" aria-hidden="true">
+                    <ellipse cx="69" cy="98" rx="52" ry="7" fill="#eff1fc"/>
+                    <g stroke="#5a6ac4" stroke-width="1.7" stroke-linejoin="round">
+                        <path fill="#c6d0fc" d="M32 48 69 34l37 14-37 14z"/>
+                        <path fill="#eef1ff" d="M32 48v34l37 16V62z"/>
+                        <path fill="#d8e0ff" d="M69 62v36l37-16V48z"/>
+                        <path fill="#f4f6ff" d="m32 48-12 14 37 15 12-15 13 15 37-15-13-14-37 14z"/>
+                        <path fill="#ffdc91" d="M65 8Q67 24 82 26 67 28 65 44 63 28 48 26 63 24 65 8Z"/>
+                        <path fill="#ccd6ff" d="M97 15q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10Z"/>
+                    </g>
+                </svg>
+                <strong>첫 수집품을 등록해 보세요</strong>
+                <p>치수는 나중에 입력해도 돼요.</p>
+            </div>
+            <ul id="items"></ul>
         </aside>
-
     </main>
-
-    <footer>
-
-        Ready
-
-    </footer>
-
+    <footer>새로고침하거나 탭을 닫으면 입력한 내용이 사라집니다.</footer>
 </div>
-
-    <script type="module" src="/js/app.js"></script>
-
+<dialog id="editor" aria-labelledby="editor-title">
+    <form id="collectible" novalidate>
+        <h2 id="editor-title">수집품 등록</h2>
+        <label>이름<input name="name" maxlength="100" placeholder="수집품 이름" autocomplete="off" autofocus></label>
+        <div class="fields">
+            <label>분류<select name="category"></select></label>
+            <label>상태<select name="status"><option value="owned">보유</option><option value="wishlist">구매 예정</option></select></label>
+            <label>수량<input name="quantity" type="number" min="1" max="9999" value="1"></label>
+        </div>
+        <fieldset><legend>전시 치수와 출처 (mm)</legend>
+            <p class="hint">모르는 치수는 비워 두세요. 미확인으로 표시됩니다.</p>
+            <div id="axes"></div>
+        </fieldset>
+        <p class="error" role="alert"></p>
+        <div class="actions"><button id="cancel" type="button">취소</button><button class="primary" type="submit">등록</button></div>
+    </form>
+</dialog>
+<script type="module" src="/js/app.js"></script>
 </body>
 </html>

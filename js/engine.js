@@ -3,8 +3,7 @@ import { createCamera } from "./camera.js";
 import { createRenderer } from "./renderer.js";
 import CameraControls from "./controls.js";
 import SceneManager from "./sceneManager.js";
-import { FigureFactory } from "./figure/index.js";
-import Cabinet from "./cabinet/Cabinet.js";
+import { Studio } from "./cabinet/view.js";
 import * as THREE from "three";
 
 export default class Engine {
@@ -20,12 +19,12 @@ export default class Engine {
         this.dragOffset = new THREE.Vector3();
     }
 
-    start() {
+    start(geometry) {
 
         const width = this.viewer.clientWidth;
         const height = this.viewer.clientHeight;
 
-        this.scene = createScene();
+        this.scene = geometry ? new THREE.Scene() : createScene();
         this.sceneManager = new SceneManager(this.scene);
         this.camera = createCamera(width, height);
 
@@ -37,31 +36,11 @@ export default class Engine {
         this.bindInput();
         window.addEventListener("resize", () => this.onResize());
 
-        this.cabinet = new Cabinet();
-        this.sceneManager.add(this.cabinet.getMesh());
-        this.cabinet.getShelves().forEach(shelf => {
-
-            this.sceneManager.add(shelf.getMesh());
-
-        });
-
-        const figures = [
-            FigureFactory.create("figure_001", "Mario"),
-            FigureFactory.create("figure_002", "Luigi"),
-            FigureFactory.create("figure_003", "Peach")
-        ];
-
-        figures[0].position.set(-2, 0.5, 0);
-        figures[1].position.set(0, 0.5, 0);
-        figures[2].position.set(2, 0.5, 0);
-
-        figures.forEach(figure => {
-
-            figure.update();
-
-            this.sceneManager.add(figure.getMesh());
-
-        });
+        if (geometry) {
+            this.studio = new Studio(this.scene, this.controls, this.viewer);
+            this.studio.update(geometry);
+            new ResizeObserver(() => this.onResize()).observe(this.viewer);
+        }
         this.animate();
     }
 
@@ -208,7 +187,9 @@ export default class Engine {
         const width = this.viewer.clientWidth;
         const height = this.viewer.clientHeight;
 
+        if (!width || !height) return;
         this.camera.aspect = width / height;
+        this.studio?.fit();
         this.camera.updateProjectionMatrix();
 
         this.renderer.setSize(width, height, false);
@@ -219,6 +200,7 @@ export default class Engine {
 
         requestAnimationFrame(this.animate);
 
+        this.studio?.drawDimensions();
         this.renderer.render(
             this.scene,
             this.camera
