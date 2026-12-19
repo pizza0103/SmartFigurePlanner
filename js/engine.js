@@ -60,18 +60,24 @@ export default class Engine {
             this.handleDragEnd(gesture);
             if (canvas.hasPointerCapture(gesture.id)) canvas.releasePointerCapture(gesture.id);
 
+            if (gesture.grab) {
+                this.placementInput.finish(event, gesture.grab, gesture.moved, cancelled);
+                return;
+            }
             // Native clicks also fire after captured drags. Select only on a stationary release.
             if (!cancelled && !gesture.moved && gesture.button === 0) {
-                this.handleSelection(event);
+                if (this.placementInput) this.placementInput.click(event);
+                else this.handleSelection(event);
             }
         };
 
         canvas.addEventListener("pointerdown", event => {
             if (active || !event.isPrimary || ![0, 2].includes(event.button)) return;
             canvas.setPointerCapture(event.pointerId);
-            this.handleDragStart(event);
+            const grab = event.button === 0 && this.placementInput?.pick(event);
+            if (!this.placementInput) this.handleDragStart(event);
             active = {
-                id: event.pointerId, button: event.button,
+                id: event.pointerId, button: event.button, grab,
                 x: event.clientX, y: event.clientY, moved: false,
                 origin: this.isDragging ? this.selectedFigure.position.clone() : null
             };
@@ -82,7 +88,8 @@ export default class Engine {
             const dy = event.clientY - active.y;
             if (!active.moved && Math.hypot(dx, dy) < 3) return;
             active.moved = true;
-            if (this.isDragging) this.handleDragMove(event);
+            if (active.grab) this.placementInput.drag(event, active.grab);
+            else if (this.isDragging) this.handleDragMove(event);
             else if (active.button === 2) this.controls.pan(dx, dy);
             else this.controls.orbit(dx, dy);
             active.x = event.clientX;
@@ -93,7 +100,10 @@ export default class Engine {
         canvas.addEventListener("lostpointercapture", event => finish(event, true));
         window.addEventListener("blur", event => finish(event, true));
         window.addEventListener("keydown", event => {
-            if (event.key === "Escape") finish(event, true);
+            if (event.key === "Escape" && active) {
+                event.preventDefault();
+                finish(event, true);
+            }
         });
         canvas.addEventListener("contextmenu", event => event.preventDefault());
         canvas.addEventListener("wheel", event => {

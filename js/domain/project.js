@@ -1,3 +1,4 @@
+import { inspect, feedback } from "./spatial.js";
 import { cabinetGeometry } from "./cabinet.js";
 
 export const axes = ["width", "height", "depth"];
@@ -78,17 +79,27 @@ function validate(project) {
     }
     const placed = new Set();
     for (const placement of placements) {
-        record(placement, ["id", "unitId", "surfaceId", "positionMm", "rotationDeg"]);
+        const keys = ["id","unitId","surfaceId","positionMm","rotationDeg"];
+        if (Object.hasOwn(placement, "virtual")) keys.push("virtual");
+        if (Object.hasOwn(placement, "overlapWith")) keys.push("overlapWith");
+        record(placement, keys);
         const { unitId, surfaceId, positionMm, rotationDeg } = placement;
         record(positionMm, ["x", "y", "z"]);
         const surface = surfaces.find(s => s.id === surfaceId);
         const item = unitOwners.get(unitId);
-        check(item?.status === "owned" && item.category !== "keyring" && !placed.has(unitId),
+        check(item && (placement.virtual ?? false) === (item.status === "wishlist") &&
+            (placement.virtual === undefined || typeof placement.virtual === "boolean") && item.category !== "keyring" && !placed.has(unitId),
             "배치된 개체의 참조, 보유 상태 또는 중복을 확인하세요.");
         check(surface && [positionMm.x, positionMm.y, positionMm.z].every(Number.isSafeInteger)
             && positionMm.y === surface.yMm, "지지면 또는 좌표가 유효하지 않습니다.");
         check(Number.isFinite(rotationDeg) && rotationDeg >= 0 && rotationDeg < 360, "회전값을 확인하세요.");
         placed.add(unitId);
+    }
+    for (const result of inspect(project)) {
+        check(!["outside","unsupported"].includes(result.state), feedback(result));
+        const accepted = result.placement.overlapWith ?? [];
+        check(Array.isArray(accepted) && accepted.length === result.overlaps.length &&
+            result.overlaps.every(id => accepted.includes(id)), "겹침 확인이 필요합니다.");
     }
     return project;
 }
@@ -99,7 +110,7 @@ export function createProject(name, spec) {
 }
 
 export function changeCabinet(project, spec) {
-    return validate({ ...project, cabinet: { ...spec, id: project.cabinet.id } });
+    return reviewCabinet(project, spec).apply();
 }
 
 function upsert(project, previous, input) {
@@ -117,18 +128,149 @@ function upsert(project, previous, input) {
     const kept = old.slice(0, quantity);
     while (kept.length < quantity) kept.push({ id: newId(), collectibleId: id });
     const units = [...project.units.filter(u => u.collectibleId !== id), ...kept];
-    return validate({ ...project, collectibles, units });
+    return { ...project, collectibles, units };
 }
 
 export function register(project, input) {
-    return upsert(project, null, input);
+    return validate(upsert(project, null, input));
 }
 
 export function edit(project, id, input) {
+    return reviewEdit(project, id, input).apply();
+}
+
+export function reviewEdit(project, id, input) {
     const previous = project.collectibles.find(item => item.id === id);
     check(previous, "수집품을 찾을 수 없습니다.");
-    return upsert(project, previous, input);
+    return reviewChange(project, upsert(project, previous, input), id);
 }
 
 export const serialize = project => JSON.stringify(validate(project));
 export const deserialize = json => validate(JSON.parse(json));
+
+// Rebuild pair acknowledgements after a confirmed overlap or removal, never on unreviewed edits.
+function reconcile(project) {
+    const placements = inspect(project).map(({ placement, overlaps }) => {
+        const { overlapWith, ...rest } = placement;
+        return overlaps.length ? { ...rest, overlapWith: overlaps } : rest;
+    });
+    return validate({ ...project, placements });
+}
+
+export function reviewCabinet(project, spec) {
+    return reviewChange(project, { ...project, cabinet: { ...spec, id: project.cabinet.id } });
+}
+
+function reviewChange(project, next, editedId) {
+    const units = new Map(next.units.map(u => [u.id,u.collectibleId]));
+    const items = new Map(next.collectibles.map(c => [c.id,c]));
+    const previous = inspect(project);
+    const candidates = [];
+    const affected = [];
+    const removals = [];
+    const changed = new Set();
+    const cabinetChanged = !editedId && Object.keys(project.cabinet).some(k => next.cabinet[k] !== project.cabinet[k]);
+    for (const { item, placement } of previous) {
+        const replacement = items.get(units.get(placement.unitId));
+        if (!replacement || replacement.category === "keyring") {
+            affected.push({ placement, item, reason: !replacement ? "수량 감소" : "키링 전환" });
+            removals.push(placement.id);
+            continue;
+        }
+        if (editedId === item.id || cabinetChanged) changed.add(placement.id);
+        const virtual = replacement.status === "wishlist";
+        candidates.push(virtual === !!placement.virtual ? placement : { ...placement, virtual });
+    }
+    const results = inspect({ ...next, placements: candidates });
+    for (const result of results) {
+        const { placement, item, state, overlaps } = result;
+        if (!changed.has(placement.id)) continue;
+        const invalid = ["unsupported","outside"].includes(state) ||
+            overlaps.some(id => !placement.overlapWith?.includes(id));
+        if (invalid) removals.push(placement.id);
+        affected.push({ placement, item, reason: feedback(result) });
+    }
+    const retained = candidates.filter(p => !removals.includes(p.id));
+    const final = inspect({ ...next, placements: retained });
+    const prior = new Map(previous.map(r => [r.placement.id,r]));
+    for (const result of final) {
+        const { placement, item } = result;
+        const old = prior.get(placement.id);
+        if (!changed.has(placement.id) && old.state === result.state && old.overlaps.length === result.overlaps.length)
+            continue;
+        const entry = affected.find(a => a.placement.id === placement.id);
+        const transition = old.item.status === item.status ? "" :
+            (placement.virtual ? "보유 → 구매 예정(가상) · " : "구매 예정 → 보유 · ");
+        const reason = transition + feedback(result);
+        if (entry) entry.reason = reason;
+        else affected.push({ placement, item, reason });
+    }
+    const surfaces = cabinetGeometry(project.cabinet).surfaces;
+    for (const entry of affected) {
+        const { placement, item } = entry;
+        entry.shelf = 1 + surfaces.findIndex(s => s.id === placement.surfaceId);
+        entry.ordinal = 1 + project.units.filter(u => u.collectibleId === item.id).findIndex(u => u.id === placement.unitId);
+    }
+    return {
+        affected, removals,
+        apply({ removeAffected = false, confirm = false } = {}) {
+            check(!removals.length || removeAffected === true, "호환되지 않는 배치를 먼저 확인하세요.");
+            const ownershipChanged = candidates.some(p => {
+                const old = project.placements.find(o => o.id === p.id);
+                return !!p.virtual !== !!old.virtual;
+            });
+            check(!ownershipChanged || confirm === true, "보유 상태 변경을 확인하세요.");
+            return reconcile({ ...next, placements: retained });
+        }
+    };
+}
+
+function findPlacement(project, id) {
+    const p = project.placements.find(p => p.id === id);
+    check(p, "배치를 찾을 수 없습니다.");
+    return p;
+}
+
+// A preview is transient. Commands re-evaluate against the current project before committing.
+export function previewPlacement(project, unitId, target) {
+    const old = project.placements.find(p => p.unitId === unitId);
+    const unit = project.units.find(u => u.id === unitId);
+    const item = project.collectibles.find(c => c.id === unit?.collectibleId);
+    check(item && item.category !== "keyring", "배치할 수 없는 개체입니다.");
+    const { surfaceId, x, z, rotationDeg = old?.rotationDeg ?? 0 } = target;
+    check([x,z].every(Number.isSafeInteger), "X와 Z를 정수 mm로 입력하세요.");
+    check(Number.isFinite(rotationDeg) && rotationDeg >= 0 && rotationDeg < 360, "회전은 0° 이상 360° 미만입니다.");
+    const surface = cabinetGeometry(project.cabinet).surfaces.find(s => s.id === surfaceId);
+    check(surface, "선반을 찾을 수 없습니다.");
+    const placement = { id: old?.id ?? newId(), unitId, surfaceId, rotationDeg,
+        positionMm: { x, y:surface.yMm, z }, virtual: item.status === "wishlist" };
+    const placements = [...project.placements.filter(p => p !== old), placement];
+    return inspect({ ...project, placements }).at(-1);
+}
+
+function commitPlacement(project, unitId, target, { allowOverlap = false } = {}) {
+    const result = previewPlacement(project, unitId, target);
+    check(!["outside","unsupported"].includes(result.state), feedback(result));
+    check(!result.overlaps.length || allowOverlap === true, "다른 배치와 겹칩니다. 명시적으로 확인하세요.");
+    const placements = project.placements.filter(p => p.unitId !== unitId);
+    return reconcile({ ...project, placements: [...placements, result.placement] });
+}
+
+export function place(project, unitId, target, options) {
+    check(!project.placements.some(p => p.unitId === unitId), "이미 배치한 개체입니다.");
+    return commitPlacement(project, unitId, target, options);
+}
+
+export function move(project, id, target, options) {
+    return commitPlacement(project, findPlacement(project,id).unitId, target, options);
+}
+
+export function rotate(project, id, rotationDeg, options) {
+    const { surfaceId, positionMm: { x,z } } = findPlacement(project,id);
+    return move(project, id, { surfaceId, x,z,rotationDeg }, options);
+}
+
+export function removePlacement(project, id) {
+    const removed = findPlacement(project,id);
+    return reconcile({ ...project, placements: project.placements.filter(p => p !== removed) });
+}

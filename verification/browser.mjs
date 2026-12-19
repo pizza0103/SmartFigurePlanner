@@ -1,3 +1,4 @@
+import { placementChecks } from "./placement.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { chromium } from "playwright";
@@ -213,7 +214,7 @@ try {
         assert.match(await text("#items"), /보유 2개/);
         assert.match(await text("#items"), /80 × 182 × 미확인/);
         assert.ok(modular.equals(await scene()), "registration should not place anything");
-        await page.click("#items button");
+        await page.click("#items .edit-item");
         assert.equal(await page.inputValue("[name=widthSource]"), "measured");
         await page.selectOption("[name=status]", "wishlist");
         await page.fill("[name=quantity]", "0");
@@ -254,13 +255,15 @@ try {
         await capture(page, "registration");
         await page.tap("#editor .primary");
         assert.match(await page.innerText("#items"), /치수 확인 필요/);
-        await page.tap("#items button");
+        assert.equal(await page.locator(".place-unit").count(),0);
+        await page.tap("#items .edit-item");
         await page.fill("[name=height]", "");
         await page.tap("#editor .primary");
         assert.match(await page.innerText("#items"), /미확인 × 미확인 × 미확인/);
         await page.tap("[data-tab=stage]");
         await layout(page);
     }, phone, false);
+    await placementChecks({check,settle,capture,drag,layout,phone});
     assert.equal(failures, 0, failures + " browser checks failed");
 } finally {
     await browser?.close();

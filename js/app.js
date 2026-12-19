@@ -1,7 +1,8 @@
+import { placementEditor, confirmChange } from "./placementEditor.js";
 import Engine from "./engine.js";
 import { demo } from "./demo.js";
 import { cabinetGeometry } from "./domain/cabinet.js";
-import { axes, sources, categories, createProject, changeCabinet, register, edit, dimension } from "./domain/project.js";
+import { axes, sources, categories, createProject, reviewCabinet, register, reviewEdit, dimension } from "./domain/project.js";
 
 const $ = selector => document.querySelector(selector);
 const engine = new Engine();
@@ -25,6 +26,7 @@ function planner() {
     for (const key of [...numbers,"type"]) fields[key].value = project.cabinet[key];
 
     function view(tab) {
+        if (tab !== "stage") placements.close();
         $("main").dataset.view = tab;
         for (const button of document.querySelectorAll("nav button"))
             button.setAttribute("aria-pressed", button.dataset.tab === tab);
@@ -65,6 +67,14 @@ function planner() {
 
     mode();
     applyGeometry(true);
+
+    function update(next) {
+        project = next;
+        placements.sync();
+        renderLibrary();
+    }
+    const placements = placementEditor(engine, () => project, update, view);
+
     form.onchange = mode;
     form.oninput = () => { $("#cabinet .error").textContent = ""; };
     form.onsubmit = event => {
@@ -73,14 +83,15 @@ function planner() {
         spec.type = fields.type.value;
         if (spec.type === "integrated") spec.modules = 1;
         try {
-            project = changeCabinet(project, spec);
+            confirmChange(reviewCabinet(project, spec), next => {
+                update(next);
+                $("#cabinet .error").textContent = "";
+                applyGeometry();
+                view("stage");
+            });
         } catch (error) {
             $("#cabinet .error").textContent = error.message;
-            return;
         }
-        $("#cabinet .error").textContent = "";
-        applyGeometry();
-        view("stage");
     };
     $("#fit").onclick = () => engine.studio.fit();
     $("#front").onclick = () => engine.studio.fit(true);
@@ -146,7 +157,9 @@ function planner() {
             }
             button.append(title, meta, dims, origins);
             button.onclick = () => openItem(item);
+            button.className = "edit-item";
             li.append(button);
+            placements.appendControls(li, item);
             return li;
         }));
     }
@@ -164,12 +177,14 @@ function planner() {
             }
             const data = { name: inputs.namedItem("name").value, category: inputs.category.value,
                 status: inputs.status.value, quantity: inputs.quantity.valueAsNumber, dimensions };
-            project = editing ? edit(project, editing, data) : register(project, data);
+            const apply = next => {
+                update(next);
+                editor.close();
+            };
+            if (editing) confirmChange(reviewEdit(project, editing, data), apply);
+            else apply(register(project, data));
         } catch (error) {
             $("#collectible .error").textContent = error.message;
-            return;
         }
-        editor.close();
-        renderLibrary();
     };
 }

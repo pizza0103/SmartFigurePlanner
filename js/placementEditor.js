@@ -1,0 +1,303 @@
+import { cabinetGeometry } from "./domain/cabinet.js";
+import { place, move, removePlacement, previewPlacement } from "./domain/project.js";
+import { inspect, feedback, provisional } from "./domain/spatial.js";
+import { PlacementView } from "./cabinet/placementView.js";
+
+const $ = selector => document.querySelector(selector);
+const coordinates = ({ surfaceId, positionMm: { x,z }, rotationDeg }) => ({ surfaceId,x,z,rotationDeg });
+
+function decide(title, lines, action, accept, cancel = () => {}) {
+    const dialog = $("#decision");
+    $("#question").textContent = title;
+    $("#consequences").replaceChildren(...lines.map(line => {
+        const p = document.createElement("p");
+        p.textContent = line;
+        return p;
+    }));
+    $("#accept").textContent = action;
+    dialog.returnValue = "cancel";
+    dialog.onclose = () => dialog.returnValue === "accept" ? accept() : cancel();
+    dialog.showModal();
+}
+
+export function confirmChange(plan, apply) {
+    if (!plan.affected.length) return apply(plan.apply());
+    const lines = plan.affected.map(({placement,item,reason,shelf,ordinal}) => {
+        const { x,y,z } = placement.positionMm;
+        const effect = plan.removals.includes(placement.id) ? "해제" : "위치 유지";
+        return item.name + " #" + ordinal + " · " + shelf + "칸 (" + [x,y,z].join(", ") + ") mm · " + reason + " · " + effect;
+    });
+    const n = plan.removals.length;
+    decide("기존 배치 " + lines.length + "건 확인", lines, n ? n + "건 해제 후 적용" : "위치 유지 후 적용",
+        () => apply(plan.apply({ removeAffected: n > 0, confirm: true })));
+}
+
+export function placementEditor(engine, read, update, view) {
+    const layer = new PlacementView(engine);
+    const canvas = engine.renderer.domElement;
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label","장식장 3D 배치 화면");
+    const form = $("#placement");
+    const f = form.elements;
+    const status = $("#spatial");
+    const notice = $("#notice");
+    const panel = $("#inspector");
+    let selected, results, libraryDrag, noticeTimer, grabbing = false;
+    const current = unitId => results.find(r => r.placement.unitId === unitId);
+
+    function message(text, state = "", persistent = false) {
+        clearTimeout(noticeTimer);
+        notice.hidden = !text;
+        notice.textContent = text;
+        notice.dataset.state = state;
+        if (text && !persistent) noticeTimer = setTimeout(() => { notice.hidden = true; }, 3200);
+    }
+
+    function close() {
+        selected = null;
+        panel.hidden = true;
+        $("#library").hidden = false;
+        $("main").classList.remove("placing");
+        layer.preview(null);
+        message("");
+    }
+
+    function sync() {
+        close();
+        results = inspect(read());
+        layer.sync(results, cabinetGeometry(read().cabinet).surfaces);
+        f.surface.replaceChildren(...layer.surfaces.map((s,i) => new Option((i+1)+"칸",s.id)));
+        $("#library-help").hidden = !read().collectibles.some(item => item.category !== "keyring");
+        $("#key").hidden = !results.length;
+        const conflicts = results.filter(r => r.overlaps.length).length;
+        $("#conflicts").textContent = conflicts ? "겹침 경고 " + conflicts + "개" : "";
+    }
+
+    function target() {
+        return { surfaceId:f.surface.value, x:f.x.valueAsNumber, z:f.z.valueAsNumber, rotationDeg:f.angle.valueAsNumber };
+    }
+
+    function setFields(t) {
+        f.surface.value = t.surfaceId;
+        f.x.value = t.x;
+        f.z.value = t.z;
+        f.angle.value = t.rotationDeg;
+    }
+
+    function describe(result) {
+        const uncertain = provisional(result.item.dimensions);
+        if (!uncertain && result.state === "unknown") return "같은 칸에 미검증 치수가 있어 적합 여부 미확인";
+        return feedback(result) + (uncertain ? " · 미검증 상자" : "");
+    }
+
+    function preview() {
+        const surface = layer.surfaces.find(s => s.id === f.surface.value);
+        f.y.value = surface.yMm;
+        try {
+            const result = previewPlacement(read(), selected, target());
+            status.dataset.state = result.state;
+            status.textContent = describe(result);
+            layer.preview(result);
+            return result;
+        } catch (error) {
+            status.dataset.state = "outside";
+            status.textContent = error.message;
+            layer.preview(null);
+            return null;
+        }
+    }
+
+    function open(unitId, draft) {
+        const project = read();
+        const unit = project.units.find(u => u.id === unitId);
+        const item = project.collectibles.find(c => c.id === unit.collectibleId);
+        const ordinal = project.units.filter(u => u.collectibleId === item.id).indexOf(unit)+1;
+        selected = unitId;
+        message("");
+        const old = current(selected);
+        $("#selected-title").textContent = item.name + " #" + ordinal;
+        $("#unit-label").textContent = (item.status === "owned" ? "보유" : "구매 예정 · 가상") +
+            (old ? " · 위치 편집" : " · 배치 미리보기");
+        $("#unplace").hidden = !old;
+        $("#library").hidden = true;
+        panel.hidden = false;
+        $("main").classList.add("placing");
+        view("stage");
+        const first = layer.surfaces[0];
+        setFields(draft ?? (old ? coordinates(old.placement) :
+            { surfaceId:first.id, x:0, z:Math.round(first.centerZMm), rotationDeg:0 }));
+        preview();
+        canvas.focus({preventScroll:true});
+    }
+
+    function rollback(text) {
+        if (selected) preview();
+        else layer.preview(null);
+        message(text, "outside");
+    }
+
+    function commit(unitId,t,dragged) {
+        const result = previewPlacement(read(),unitId,t);
+        if (["outside","unsupported"].includes(result.state)) {
+            if (dragged) rollback(feedback(result) + " · 이전 위치 유지");
+            return;
+        }
+        const old = current(unitId);
+        const confirm = () => {
+            const options = {allowOverlap:result.overlaps.length > 0};
+            const project = old ? move(read(),old.placement.id,t,options) : place(read(),unitId,t,options);
+            update(project);
+            message(result.item.name + " · " + (result.overlaps.length ? "겹침 허용됨" :
+                result.state === "unknown" ? "임시 배치 · 치수 확인 필요" : "배치 완료"),result.state);
+        };
+        if (result.overlaps.length) {
+            const names = results.filter(r => result.overlaps.includes(r.placement.id)).map(r => r.item.name);
+            decide("다른 개체와 겹칩니다", ["겹치는 개체 · " + names.join(", "),
+                "그대로 배치하면 양쪽에 겹침 경고가 남습니다."], "겹침 허용 후 배치", confirm,
+                () => rollback("겹침 허용 취소 · 이전 위치 유지"));
+        } else confirm();
+    }
+
+    form.oninput = preview;
+    form.onsubmit = event => {
+        event.preventDefault();
+        if (preview()) commit(selected,target(),false);
+    };
+    $("#quarter").onclick = () => {
+        f.angle.value = ((f.angle.valueAsNumber || 0)+90)%360;
+        preview();
+    };
+    $("#close-placement").onclick = () => { close(); view("library"); };
+    $("#unplace").onclick = () => {
+        update(removePlacement(read(), current(selected).placement.id));
+        message("배치 해제 · 수집품은 목록에 유지됩니다.");
+    };
+    canvas.onkeydown = event => {
+        if (!selected || grabbing || event.ctrlKey || event.metaKey || event.altKey) return;
+        const step = event.shiftKey ? 10 : 1;
+        const arrow = {ArrowLeft:["x",-step],ArrowRight:["x",step],ArrowUp:["z",-step],ArrowDown:["z",step]}[event.key];
+        if (arrow) {
+            event.preventDefault();
+            const input = f[arrow[0]];
+            if (Number.isFinite(input.valueAsNumber)) input.value = input.valueAsNumber + arrow[1];
+            preview();
+        } else if (event.key.toLowerCase() === "r") $("#quarter").click();
+        else if (event.key === "Enter") form.requestSubmit();
+    };
+    window.addEventListener("keydown", event => {
+        if (event.key === "Escape" && !event.defaultPrevented && selected && !$("dialog[open]")) close();
+    });
+
+    function pointerTarget(event, grab) {
+        const hit = layer.target(event,grab);
+        if (!hit) return null;
+        return { ...hit, rotationDeg:grab?.rotationDeg ?? 0 };
+    }
+
+    function dragPreview(unitId,t) {
+        if (!t) {
+            layer.preview(null);
+            message("지지면 밖 · 놓으면 취소됩니다", "unsupported", true);
+            return;
+        }
+        const result = previewPlacement(read(),unitId,t);
+        layer.preview(result);
+        const index = layer.surfaces.findIndex(s => s.id === t.surfaceId);
+        message((index+1) + "칸 · X " + t.x + " / Z " + t.z + " · " + describe(result),result.state,true);
+    }
+
+    engine.placementInput = {
+        pick(event) {
+            const grab = layer.pick(event);
+            grabbing = !!grab;
+            return grab;
+        },
+        drag(event,grab) {
+            dragPreview(grab.unitId,pointerTarget(event,grab));
+        },
+        finish(event,grab,moved,cancelled) {
+            grabbing = false;
+            if (cancelled) return rollback("이동 취소 · 이전 위치 유지");
+            if (!moved) {
+                if (selected !== grab.unitId) open(grab.unitId);
+                return;
+            }
+            const t = pointerTarget(event,grab);
+            if (!t) return rollback("선반 밖 · 이전 위치 유지");
+            commit(grab.unitId,t,true);
+        },
+        click(event) {
+            if (!selected) return;
+            const hit = layer.target(event,null);
+            if (hit) {
+                setFields({ ...target(), ...hit });
+                preview();
+            }
+        }
+    };
+
+    canvas.ondragover = event => {
+        if (!libraryDrag) return;
+        event.preventDefault();
+        dragPreview(libraryDrag,pointerTarget(event,null));
+    };
+    canvas.ondrop = event => {
+        if (!libraryDrag) return;
+        event.preventDefault();
+        const unitId = libraryDrag;
+        libraryDrag = null;
+        const t = pointerTarget(event,null);
+        if (t) commit(unitId,t,true);
+        else rollback("선반을 선택해 주세요.");
+    };
+
+    function appendControls(li,item) {
+        if (item.category === "keyring") {
+            const note = document.createElement("p");
+            note.className = "hint";
+            note.textContent = "키링은 등록만 가능합니다.";
+            li.append(note);
+            return;
+        }
+        const row = document.createElement("div");
+        row.className = "unit-actions";
+        const units = read().units.filter(u => u.collectibleId === item.id);
+        const select = document.createElement("select");
+        select.setAttribute("aria-label",item.name+" 개체 선택");
+        const button = document.createElement("button");
+        button.className = "place-unit";
+        const flag = document.createElement("p");
+        flag.className = "unit-flag";
+        for (const [index,u] of units.entries()) {
+            const result = current(u.id);
+            const shelf = result && layer.surfaces.findIndex(s => s.id === result.placement.surfaceId);
+            select.add(new Option("#" + (index+1) + (result ? " · " + (shelf+1)+"칸" : " · 미배치"), u.id));
+        }
+        function refresh() {
+            const result = current(select.value);
+            button.textContent = result ? "위치 편집" : "배치";
+            button.draggable = !result;
+            const conflicts = units.filter(u => current(u.id)?.state === "overlap");
+            flag.dataset.state = conflicts.length ? "overlap" : result?.state ?? "";
+            flag.textContent = (item.status === "wishlist" ? "구매 예정 · 가상 / " : "보유 / ") +
+                (result ? describe(result) : "미배치") +
+                (conflicts.length && units.length > 1 ? " · 겹침 경고 " + conflicts.map(u=>"#"+(units.indexOf(u)+1)).join(", ") : "");
+        }
+        select.value = (units.find(u => !current(u.id)) ?? units[0]).id;
+        select.onchange = refresh;
+        refresh();
+        button.onclick = () => open(select.value);
+        button.ondragstart = event => {
+            libraryDrag = select.value;
+            event.dataTransfer.setData("text/plain","수집품 배치");
+        };
+        button.ondragend = () => {
+            if (libraryDrag) { libraryDrag = null; rollback("배치 취소"); }
+        };
+        row.append(select,button);
+        li.append(row,flag);
+    }
+
+    sync();
+    return { sync, close, appendControls };
+}

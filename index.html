@@ -71,7 +71,11 @@
                     <button id="measure" aria-pressed="true">치수</button>
                 </div>
             </div>
-            <div class="scene"><div id="viewer"></div><svg id="guides" aria-hidden="true"></svg></div>
+            <div id="key" hidden>
+                <span>실선 보유</span><span>점선 구매 예정</span><span>주황 미검증</span><strong id="conflicts"></strong>
+            </div>
+            <div class="scene"><div id="viewer"></div><svg id="guides" aria-hidden="true"></svg>
+                <output id="notice" role="status" hidden></output></div>
             <div class="stage-foot">
                 <div class="legend"><b>mm</b><span id="stage-size"></span></div>
                 <span class="mouse">드래그 회전 · 우클릭 이동 · 휠 확대</span>
@@ -96,7 +100,32 @@
                 <strong>첫 수집품을 등록해 보세요</strong>
                 <p>치수는 나중에 입력해도 돼요.</p>
             </div>
+            <p id="library-help" class="hint" hidden>개체를 골라 배치 버튼을 누르거나 선반으로 끌어 놓으세요.</p>
             <ul id="items"></ul>
+        </aside>
+        <aside id="inspector" hidden>
+            <div class="inspector-head"><h2 id="selected-title"></h2>
+                <button id="close-placement" type="button">목록</button></div>
+            <p id="unit-label"></p>
+            <form id="placement" novalidate>
+                <div class="fields">
+                    <label>선반<select name="surface"></select></label>
+                    <label>회전 (°)<input type="number" name="angle" min="0" max="359" step="1"></label>
+                    <button id="quarter" type="button" aria-label="90도 회전">↻ 90°</button>
+                </div>
+                <div class="fields">
+                    <label>X (mm)<input name="x" type="number" step="1"></label>
+                    <label>Z (mm)<input name="z" type="number" step="1"></label>
+                    <label>Y (mm)<input name="y" type="number" readonly></label>
+                </div>
+                <p class="hint">중심 기준 · +X 오른쪽 · +Z 앞쪽<br>Y는 선택한 선반의 높이에 맞춰집니다.</p>
+                <output id="spatial" role="status"></output>
+                <div class="actions">
+                    <button id="unplace" type="button">배치 해제</button>
+                    <button class="primary" type="submit">배치 확정</button>
+                </div>
+                <p class="hint">3D 화면에서 방향키로 1 mm, Shift와 함께 10 mm 이동합니다. R 회전 · Enter 적용 · Esc 취소</p>
+            </form>
         </aside>
     </main>
     <footer>새로고침하거나 탭을 닫으면 입력한 내용이 사라집니다.</footer>
@@ -116,6 +145,16 @@
         </fieldset>
         <p class="error" role="alert"></p>
         <div class="actions"><button id="cancel" type="button">취소</button><button class="primary" type="submit">등록</button></div>
+    </form>
+</dialog>
+<dialog id="decision" aria-labelledby="question">
+    <form method="dialog">
+        <h2 id="question"></h2>
+        <div id="consequences"></div>
+        <div class="actions">
+            <button value="cancel" autofocus>취소</button>
+            <button value="accept" id="accept" class="primary"></button>
+        </div>
     </form>
 </dialog>
 <script type="module" src="/js/app.js"></script>
