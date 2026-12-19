@@ -26,6 +26,27 @@ export async function place(page,index,x,level=0) {
     await page.click(apply);
 }
 
+// Read the complete WebGL frame in the renderer's animation tick, before compositing
+// the HTML overlays. Check for actual cabinet pixels so two cleared buffers cannot pass.
+export async function frame(page) {
+    const snapshot = await page.locator("canvas").evaluate(canvas => new Promise(resolve => {
+        requestAnimationFrame(() => {
+            const copy = document.createElement("canvas");
+            copy.width = canvas.width;
+            copy.height = canvas.height;
+            const context = copy.getContext("2d");
+            context.drawImage(canvas,0,0);
+            const { data } = context.getImageData(0,0,copy.width,copy.height);
+            let painted = 0;
+            for (let i=0;i<data.length;i+=4)
+                if (data[i+3] && data[i] !== data[0]) painted++;
+            resolve({painted,png:copy.toDataURL()});
+        });
+    }));
+    assert.ok(snapshot.painted > 1000,"missing rendered cabinet");
+    return Buffer.from(snapshot.png.split(",")[1],"base64");
+}
+
 // Project a known point on the default cabinet's front-facing box in CSS pixels.
 export async function front(page,settle) {
     await page.click("#front");
@@ -42,7 +63,7 @@ export async function front(page,settle) {
 export async function placementChecks({check,settle,capture,drag,layout,phone}) {
     await check("preview, integer input, rotation, keyboard and unplace", async page => {
         await register(page,"전시 피규어");
-        const scene = () => page.locator("canvas").screenshot();
+        const scene = () => frame(page);
         const initial = await scene();
         await page.click(button);
         assert.equal(await text(page,"z"),"9");
@@ -79,6 +100,7 @@ export async function placementChecks({check,settle,capture,drag,layout,phone}) 
         assert.equal(await page.innerText(button),"배치");
         assert.equal(await page.innerText("#count"),"1");
         await page.locator("#notice").waitFor({state:"hidden"});
+        await page.locator('#save-state[data-mode="saved"]').waitFor();
         assert.ok(initial.equals(await scene()),"removal must restore the empty cabinet");
     }, {}, false);
 

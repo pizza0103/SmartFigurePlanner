@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { register, place, front } from "./placement.mjs";
+import { register, place, front, frame } from "./placement.mjs";
 
 const saved = page => page.locator('#save-state[data-mode="saved"]').waitFor();
 const failed = page => page.locator('#save-state[data-mode="error"]').waitFor();
@@ -194,11 +194,15 @@ export async function persistenceChecks({check,settle,capture,drag,layout,phone}
         await place(page,0,0);
         const point=await front(page,settle);
         const a=point(20,138), b=point(140,508);
-        const scene=()=>page.locator("canvas").screenshot();
+        const scene=()=>frame(page);
         await page.locator("#notice").waitFor({state:"hidden"});
         const before=await scene();
+        const coordinatesBefore=await backup(page);
         await drag(page,a.x,a.y,b.x-a.x,b.y-a.y);
+        assert.ok(!before.equals(await scene()),"drag must change rendered pixels");
         await page.click("#undo");
+        await saved(page);
+        assert.deepEqual(await backup(page),coordinatesBefore);
         assert.ok(before.equals(await scene()),"drag undo did not restore the original mesh");
         await page.click("#redo");
         const moved=await backup(page);
