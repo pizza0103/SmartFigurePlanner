@@ -105,7 +105,7 @@ export async function projectPanel(blank,render,cancelGesture,hasDraft) {
     redo.onclick = () => travel("redo");
     $("#save").onclick = save;
     window.addEventListener("keydown",event => {
-        if (!event.ctrlKey || event.altKey || event.key.toLowerCase() !== "z" ||
+        if (document.querySelector('#app.viewing') || !event.ctrlKey || event.altKey || event.key.toLowerCase() !== "z" ||
             event.isComposing || event.target.isContentEditable ||
             event.target.closest?.("input,textarea,select") || $("dialog[open]")) return;
         event.preventDefault();

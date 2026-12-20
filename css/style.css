@@ -392,3 +392,41 @@ button:disabled { color: #9da7b9; cursor: default; }
     #save-state { font-size: 10px; }
     #storage-note:not(.error) { display: none; }
 }
+
+/* Display controls share the viewport without reducing its drag area. */
+#cabinet { gap: 12px; }
+#cabinet .finish { flex: 0 0 68px; }
+#finish { padding: 4px; cursor: pointer; }
+#cabinet .modes label { padding: 6px 2px; font-size: 13px; }
+#settings h2 { margin-bottom: 14px; }
+#settings .specs { margin-top: 14px; padding-top: 14px; }
+.display-settings .actions { margin: 10px 0; gap: 6px; }
+.display-settings button { flex: 1; font-size: 13px; padding-inline: 4px; color: var(--accent); }
+#accessories { display: grid; gap: 6px; }
+#accessories button { text-align: left; padding: 0 10px; background: #edf7f5; border: 0; }
+#accessories button::after { content: "수정"; float: right; font-weight: 400; }
+#accessory-size { white-space: pre-line; padding: 12px; border-radius: 8px; background: #edf7f5; }
+#accessory .actions button { flex: 1; padding-inline: 5px; }
+#remove-accessory { color: #b42735; }
+#placement label:has(select) { flex: auto; width: 0; }
+#placement label:has([name=angle]) { flex: 0 0 54px; }
+#quarter { padding-inline: 7px; }
+#placement select { font-size: 13px; }
+#placement select { text-overflow: ellipsis; }
+.view-modes { display:flex; position:absolute; left:20px; bottom:60px; gap:6px; }
+.view-modes :is(button,select) { height:42px; width:auto; font-size:13px; font-weight:600; }
+.viewing :is(#measure,#expand,#key,#guides,.stage-foot) { display:none !important; }
+.viewing .view-modes, .viewing .zoom { bottom:18px; }
+@media (max-width:960px) {
+    .view-modes { left:10px; bottom:48px; }
+    .view-modes :is(button,select) { height:44px; padding-inline:8px; }
+    .placing .view-modes { display:none; }
+    #app:not(.expanded) #stage:has(#start-item:not([hidden])) .view-modes { bottom:104px; }
+    #accessory .fields { grid-template-columns: repeat(3,minmax(0,1fr)); }
+    #accessory .fields label:first-child { grid-column:auto; }
+    #accessory .fields label { font-size:12px; }
+}
+@media (max-height:510px) {
+    .view-modes { bottom:8px; }
+    #app:not(.expanded) #stage:has(#start-item:not([hidden])) .view-modes { bottom:60px; }
+}

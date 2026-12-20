@@ -2,11 +2,27 @@ import * as THREE from "three";
 
 const world = mm => mm / 1000;
 
-export function cabinetView({ panels }) {
+// Slice through the two real bounding panels without moving the layout origin.
+export function focusedGeometry(data,id) {
+    const s = data.surfaces.find(s=>s.id===id);
+    if (!s) return data;
+    const panels = data.panels.filter(p=>p.module===s.module);
+    const floor = panels.find(p=>p.center[1]+p.size[1]/2===s.yMm && ["bottom","shelf"].includes(p.kind));
+    const ceiling = panels.find(p=>p.center[1]-p.size[1]/2===s.yMm+s.clearanceMm && ["top","shelf"].includes(p.kind));
+    const base = s.yMm-floor.size[1], height = floor.size[1]+s.clearanceMm+ceiling.size[1];
+    const walls = panels.filter(p=>["back","side"].includes(p.kind)).map(p=>{
+        const start = Math.max(base,p.center[1]-p.size[1]/2);
+        const end = Math.min(base+height,p.center[1]+p.size[1]/2);
+        return {...p,size:[p.size[0],end-start,p.size[2]],center:[p.center[0],(start+end)/2,p.center[2]]};
+    });
+    return {...data,base,outer:[data.outer[0],height,data.outer[2]],panels:[floor,ceiling,...walls],surfaces:[s]};
+}
+
+export function cabinetView({ panels, color }) {
     const cabinet = new THREE.Group();
     for (const { kind, size, center } of panels) {
         const geometry = new THREE.BoxGeometry(...size.map(world));
-        const colors = kind === "back" ? 0xc3dad8 : 0xfff6e8;
+        const colors = kind === "back" ? 0xc3dad8 : color ?? 0xfff6e8;
         // Shade the recessed edges while retaining the exact panel geometry.
         const vertices = geometry.getAttribute("position");
         const tones = [];
@@ -65,7 +81,7 @@ export class Studio {
         ctx.fillStyle = "#879899";
         ctx.fillRect(0,0,1,strip.height);
         for (const s of data.surfaces) {
-            if (s.module !== 0) continue;
+            if (s.module !== back.module) continue;
             const y = (top-s.yMm-s.clearanceMm)*scale;
             const height = s.clearanceMm*scale;
             const shade = ctx.createLinearGradient(0,y,0,y+height);
@@ -90,9 +106,10 @@ export class Studio {
         this.scene.add(next);
         this.model = next;
         this.outer = data.outer;
+        this.base = world(data.base ?? 0);
         const [w,,d] = data.outer.map(world);
         this.shadow.scale.set(w*1.5,d*1.6,1);
-        this.shadow.position.set(w*0.04,-0.001,-d*0.08);
+        this.shadow.position.set(w*0.04,this.base-0.001,-d*0.08);
         this.fit();
     }
 
@@ -102,7 +119,7 @@ export class Studio {
         // Allow for perspective when the model is especially wide or deep.
         const span = Math.max(h + d * 0.35, (w + d * 0.55) / camera.aspect, d * 0.85, w * 0.48);
         const radius = span * (front ? 2.65 : 2.48);
-        controls.target.set(0, h / 2, 0);
+        controls.target.set(0, this.base + h / 2, 0);
         Object.assign(camera.userData, { radius, theta: front ? 0 : 0.49, phi: Math.PI/2 - (front ? 0 : 0.26) });
         controls.minRadius = radius * 0.22;
         controls.maxRadius = radius * 5;
@@ -123,7 +140,7 @@ export class Studio {
         this.lastFrame = camera.matrixWorld.clone();
         const [w,h,d] = this.outer.map(world);
         const point = (x,y,z) => {
-            const v = new THREE.Vector3(x,y,z).project(camera);
+            const v = new THREE.Vector3(x,y+this.base,z).project(camera);
             return [(1+v.x)*viewer.clientWidth/2, (1-v.y)*viewer.clientHeight/2];
         };
         const a = point(-w/2,0,d/2), b = point(w/2,0,d/2);

@@ -3,7 +3,7 @@ import { frame, front, place } from "./placement.mjs";
 import { backup, upload } from "./persistence.mjs";
 
 // Original, procedurally drawn toy fixtures. No product images or network assets.
-async function toy(page,type="image/png",color="#009684") {
+export async function toy(page,type="image/png",color="#009684") {
     const uri = await page.evaluate(([type,color])=>{
         const canvas=document.createElement("canvas");
         canvas.width=560;

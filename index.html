@@ -41,6 +41,15 @@
         <aside id="settings" aria-label="장식장 설정">
             <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v17H4zM4 11h16M6 20v2m12-2v2M9 7h1m4 8h1"/></svg>장식장 설정</h2>
             <form id="cabinet" novalidate>
+                <div class="fields">
+                    <label>기본 규격 불러오기<select id="preset">
+                        <option value="">규격 선택</option>
+                        <option value="integrated">일체형 · 4칸</option>
+                        <option value="modular">적층형 · 3개</option>
+                        <option value="desktop">탁상형 · 1칸</option>
+                    </select></label>
+                    <label class="finish">외판 색상<input type="color" id="finish" value="#fff6e8"></label>
+                </div>
                 <fieldset>
                     <legend>구조</legend>
                     <div class="modes">
@@ -48,6 +57,8 @@
                             <svg viewBox="0 0 32 36" aria-hidden="true"><path d="M4 2h24v32H4zM4 13h24M4 23h24"/></svg>일체형</label>
                         <label><input type="radio" name="type" value="modular">
                             <svg viewBox="0 0 32 36" aria-hidden="true"><path d="M4 2h24v8H4zM4 14h24v8H4zM4 26h24v8H4z"/></svg>적층형</label>
+                        <label><input type="radio" name="type" value="desktop">
+                            <svg viewBox="0 0 32 36" aria-hidden="true"><path d="M2 28h28M4 9h24v16H4zM14 13l-6 6m10-6-5 5"/></svg>탁상형</label>
                     </div>
                 </fieldset>
                 <fieldset>
@@ -75,6 +86,14 @@
                 <dl><dt>전체 외경</dt><dd id="outer"></dd><dt>칸 내경</dt><dd id="inner"></dd></dl>
                 <details><summary id="summary"></summary><div id="surfaces"></div></details>
             </section>
+            <section class="specs display-settings">
+                <h3>전시 용품 <small>적용된 장식장 기준</small></h3>
+                <div class="actions">
+                    <button id="add-riser">＋ 계단 받침대</button>
+                    <button id="add-rack">＋ 키링 걸이대</button>
+                </div>
+                <div id="accessories"></div>
+            </section>
             <a class="mobile-demo" href="?demo=1" target="_blank" rel="noopener">별도 화면에서 조작 연습 ↗</a>
         </aside>
         <section id="stage" aria-label="장식장 미리보기">
@@ -92,6 +111,10 @@
             </div>
             <div class="scene"><div id="viewer"></div><svg id="guides" aria-hidden="true"></svg>
                 <output id="notice" role="status" hidden></output></div>
+            <div class="view-modes">
+                <select id="focus-shelf" aria-label="한 칸 집중 보기"></select>
+                <button id="collection" aria-pressed="false">감상 모드</button>
+            </div>
             <div class="zoom">
                 <button id="zoom-in" aria-label="확대" title="확대">+</button>
                 <button id="zoom-out" aria-label="축소" title="축소">−</button>
@@ -155,7 +178,7 @@
             <p id="unit-label"></p>
             <form id="placement" novalidate>
                 <div class="fields">
-                    <label>선반<select name="surface"></select></label>
+                    <label>선반 · 지지면<select name="surface"></select></label>
                     <label>회전 (°)<input type="number" name="angle" min="0" max="359" step="1"></label>
                     <button id="quarter" type="button" aria-label="90도 회전">↻ 90°</button>
                 </div>
@@ -164,7 +187,7 @@
                     <label>Z (mm)<input name="z" type="number" step="1"></label>
                     <label>Y (mm)<input name="y" type="number" readonly></label>
                 </div>
-                <p class="hint">중심 기준 · +X 오른쪽 · +Z 앞쪽<br>Y는 선택한 선반의 높이에 맞춰집니다.</p>
+                <p class="hint">중심 기준 · +X 오른쪽 · +Z 앞쪽<br>Y는 바닥 높이입니다. 키링은 고리에서 아래로 매달립니다.</p>
                 <output id="spatial" role="status"></output>
                 <div class="actions">
                     <button id="unplace" type="button">배치 해제</button>
@@ -176,6 +199,30 @@
     </main>
     <footer id="storage-note" role="status"></footer>
 </div>
+<dialog id="accessory-dialog" aria-labelledby="accessory-title">
+    <form id="accessory" novalidate>
+        <h2 id="accessory-title"></h2>
+        <label>설치할 칸<select name="bay"></select></label>
+        <div class="fields">
+            <label>너비 (mm)<input type="number" name="span"></label>
+            <label><span id="rise-label"></span><input type="number" name="rise"></label>
+            <label><span id="run-label"></span><input type="number" name="run"></label>
+        </div>
+        <div class="fields">
+            <label><span id="amount-label"></span><input type="number" name="amount" min="1" max="10"></label>
+            <label>중심 X (mm)<input type="number" name="cx"></label>
+            <label>중심 Z (mm)<input type="number" name="cz"></label>
+        </div>
+        <p class="hint" id="accessory-note"></p>
+        <output id="accessory-size"></output>
+        <p id="accessory-error" class="error" role="alert"></p>
+        <div class="actions">
+            <button id="remove-accessory" type="button">삭제</button>
+            <button id="cancel-accessory" type="button">취소</button>
+            <button class="primary" type="submit">적용</button>
+        </div>
+    </form>
+</dialog>
 <dialog id="projects" aria-labelledby="projects-title">
     <div id="project-actions">
         <div class="inspector-head"><h2 id="projects-title">프로젝트 관리</h2><button id="close-projects">닫기</button></div>

@@ -1,3 +1,4 @@
+import { displayChecks } from "./display.mjs";
 import { alphaChecks } from "./alpha.mjs";
 import { photoChecks } from "./photos.mjs";
 import { persistenceChecks } from "./persistence.mjs";
@@ -194,7 +195,7 @@ try {
         assert.match(await text("#cabinet .error"), /너비/);
         assert.equal(await text("#outer"), "900 × 1500 × 420");
         assert.ok(initial.equals(await scene()), "invalid edit changed the scene");
-        await page.check("[value=modular]");
+        await page.check("input[name=type][value=modular]");
         for (const [key,value] of Object.entries({widthMm:720, heightMm:400, depthMm:350, modules:3, levels:1}))
             await page.fill("[name=" + key + "]", String(value));
         await page.click("#cabinet button");
@@ -281,6 +282,7 @@ try {
         await page.tap("[data-tab=stage]");
         await layout(page);
     }, phone, false);
+    await displayChecks({check,phone,settle,capture,layout});
     await alphaChecks({check,phone,layout,settle,capture});
     await placementChecks({check,settle,capture,drag,layout,phone});
     await persistenceChecks({check,settle,capture,drag,layout,phone});

@@ -69,6 +69,25 @@ test("rack opening stays usable, hooks anchor the top and reject invalid attachm
     assert.equal(edit.apply().placements[0].positionMm.y,b.yMm-110);
 });
 
+test("physical parts block placements on edits, including 1 mm intersections between supports",()=>{
+    const base=blank();
+    const p=setAccessory(base,rack(base));
+    const hanging=put(register(p,item("keyring")),0,supports(p)[1]);
+    const q=put(register(hanging,item("figure",50,102)),2,shelf(p),0,10);
+    assert.deepEqual(inspect(q).map(r=>r.state),["clear","clear"]);
+    const plan=reviewEdit(q,q.collectibles[1].id,item("figure",50,103));
+    assert.deepEqual(plan.removals,[q.placements[1].id]);
+    assert.throws(()=>setAccessory(q,{...p.accessories[0],heightMm:219}));
+    assert.throws(()=>setAccessory(q,{...riser(q),widthMm:80,x:0}));
+    const tooWide=register(p,item("keyring",122));
+    assert.throws(()=>put(tooWide,0,supports(p)[0]));
+    const stacked=register(setAccessory(base,riser(base)),item());
+    const t=supports(stacked)[0];
+    assert.throws(()=>place(stacked,stacked.units[0].id,{surfaceId:t.id,x:100,z:101},{allowOverlap:true}));
+    const occupied=put(stacked,0,t);
+    assert.throws(()=>setAccessory(occupied,{...occupied.accessories[0],stepHeightMm:52}));
+});
+
 test("legacy backups, history, accessory edits and malformed restores",async()=>{
     const base=blank(), history=new History(base);
     const p=setAccessory(base,rack(base));

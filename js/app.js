@@ -3,7 +3,9 @@ import { photoEditor, thumbnail } from "./photoEditor.js";
 import { placementEditor, confirmChange, decide } from "./placementEditor.js";
 import Engine from "./engine.js";
 import { demo } from "./demo.js";
-import { cabinetGeometry } from "./domain/cabinet.js";
+import { accessoryEditor } from "./accessoryEditor.js";
+import { focusedGeometry } from "./cabinet/view.js";
+import { cabinetGeometry, presets } from "./domain/cabinet.js";
 import { axes, sources, categories, createProject, reviewCabinet, register, reviewEdit, reviewDelete, filterCollection, dimension } from "./domain/project.js";
 
 const $ = selector => document.querySelector(selector);
@@ -13,10 +15,7 @@ else planner();
 
 async function planner() {
     $("#app").inert = true;
-    const blank = () => createProject("내 장식장", {
-        type: "integrated", modules: 1, levels: 4, widthMm: 900, heightMm: 1500,
-        depthMm: 420, panelMm: 18, shelfMm: 16
-    });
+    const blank = () => createProject("내 장식장",presets.integrated);
     const projects = await projectPanel(blank,render,()=>engine.cancelGesture?.(),hasDraft);
     let project = projects.project;
     const form = $("#cabinet");
@@ -29,14 +28,34 @@ async function planner() {
     const provenance = { measured:"직접 측정", manufacturer:"제조사", seller:"판매처", estimated:"추정", unknown:"미확인" };
     let editing = null;
     const numbers = ["widthMm","heightMm","depthMm","panelMm","shelfMm","levels","modules"];
-    for (const key of [...numbers,"type"]) fields[key].value = project.cabinet[key];
+    const finish = $("#finish");
+    const focus = $("#focus-shelf");
+    const loadSpec = spec => {
+        for (const key of [...numbers,"type"]) fields[key].value = spec[key];
+        finish.value = spec.color ?? finish.defaultValue;
+        mode();
+    };
+    loadSpec(project.cabinet);
+    $("#preset").onchange = event=>{
+        if (event.target.value) loadSpec(presets[event.target.value]);
+        event.target.value = "";
+    };
 
     function hasDraft() {
-        return !$("#inspector").hidden || fields.type.value !== project.cabinet.type ||
+        return !$("#inspector").hidden || finish.value !== (project.cabinet.color ?? finish.defaultValue) || fields.type.value !== project.cabinet.type ||
             numbers.some(k => (k !== "modules" || fields.type.value === "modular") &&
                 fields[k].valueAsNumber !== project.cabinet[k]);
     }
 
+    function collection(on) {
+        engine.cancelGesture();
+        placements.collection(on);
+        $("#app").classList.toggle("viewing",on);
+        $("#collection").setAttribute("aria-pressed",on);
+        $("#collection").textContent = on ? "편집으로" : "감상 모드";
+        expand(on);
+    }
+    $("#collection").onclick = ()=>collection(!$("#app").classList.contains("viewing"));
     function expand(on) {
         $("#app").classList.toggle("expanded",on);
         $("#expand").setAttribute("aria-pressed",on);
@@ -48,8 +67,13 @@ async function planner() {
     window.addEventListener("keydown",event=>{
         if (event.key === "Escape" && $("#app").classList.contains("expanded") && !event.defaultPrevented && !$("dialog[open]")) {
             event.preventDefault();
-            expand(false);
-            $("#expand").focus();
+            if ($("#app").classList.contains("viewing")) {
+                collection(false);
+                $("#collection").focus();
+            } else {
+                expand(false);
+                $("#expand").focus();
+            }
         }
     });
 
@@ -92,10 +116,14 @@ async function planner() {
 
     function applyGeometry(initial = false) {
         const { cabinet } = project;
-        const data = cabinetGeometry(cabinet);
+        const full = {...cabinetGeometry(cabinet),color:cabinet.color};
+        const previous = focus.value;
+        focus.replaceChildren(new Option("전체 보기",""),...full.surfaces.map((s,i)=>new Option(i+1+"칸 집중",s.id)));
+        if (full.surfaces.some(s=>s.id===previous)) focus.value = previous;
+        const data = focusedGeometry(full,focus.value);
         if (initial) engine.start(data);
         else engine.studio.update(data);
-        const { surfaces, outer } = data;
+        const { surfaces, outer } = full;
         const first = surfaces[0];
         const heights = [...new Set(surfaces.map(s => s.clearanceMm))].sort((a,b) => a-b).join("–");
         $("#outer").textContent = outer.join(" × ");
@@ -107,12 +135,11 @@ async function planner() {
             return row;
         }));
         $("#stage-name").textContent = project.name;
-        $("#stage-type").textContent = (cabinet.type === "modular" ? "적층형 " + cabinet.modules + "개" : "일체형")
+        $("#stage-type").textContent = (cabinet.type === "modular" ? "적층형 " + cabinet.modules + "개" : cabinet.type==="desktop" ? "탁상형" : "일체형")
             + " · " + surfaces.length + "칸";
-        $("#stage-size").textContent = outer.join(" × ");
+        $("#stage-size").textContent = (focus.value ? "선택 칸 외경 " : "") + data.outer.join(" × ");
     }
 
-    mode();
     applyGeometry(true);
 
     function render(next,switched) {
@@ -121,9 +148,8 @@ async function planner() {
         project = next;
         if (onlyName) return;
         if (rebuild) {
-            for (const key of [...numbers,"type"]) fields[key].value = project.cabinet[key];
+            loadSpec(project.cabinet);
             $("#cabinet .error").textContent = "";
-            mode();
             applyGeometry();
         }
         if (switched) {
@@ -131,6 +157,7 @@ async function planner() {
             $("#filters").reset();
             view("stage");
         }
+        syncAccessories();
         placements.sync();
         renderLibrary();
     }
@@ -138,13 +165,21 @@ async function planner() {
     const update = projects.commit;
     const placements = placementEditor(engine, () => project, update, view, () => projects.photos);
 
+    const syncAccessories = accessoryEditor(()=>project,update,view);
+    syncAccessories();
+    focus.onchange = ()=>{
+        engine.cancelGesture();
+        applyGeometry();
+        placements.sync();
+    };
     form.onchange = mode;
     form.oninput = () => { $("#cabinet .error").textContent = ""; };
     form.onsubmit = event => {
         event.preventDefault();
         const spec = Object.fromEntries(numbers.map(key => [key, fields[key].valueAsNumber]));
         spec.type = fields.type.value;
-        if (spec.type === "integrated") spec.modules = 1;
+        if (spec.type !== "modular") spec.modules = 1;
+        if (finish.value!==finish.defaultValue) spec.color = finish.value;
         try {
             confirmChange(reviewCabinet(project, spec), next => {
                 update(next);
@@ -212,9 +247,10 @@ async function planner() {
         }
     }
     function placementChoice() {
-        $("#register-place").hidden = !!editing || inputs.category.value === "keyring";
+        $("#register-place").hidden = !!editing || (inputs.category.value==="keyring" &&
+            (!inputs.height.value || !project.accessories?.some(a=>a.kind==="rack")));
     }
-    itemForm.oninput = clearItemError;
+    itemForm.oninput = ()=>{ clearItemError(); placementChoice(); };
     inputs.category.onchange = placementChoice;
 
     function openItem(item) {
@@ -243,9 +279,8 @@ async function planner() {
     function renderLibrary() {
         const total = project.collectibles.length;
         $("#start-item").hidden = total > 0;
-        const eligible = project.collectibles.reduce((sum,item)=>sum+(item.category === "keyring" ? 0 : item.quantity),0);
         $("#totals").textContent = total ? "배치 " + project.placements.length + "개　미배치 " +
-            (eligible-project.placements.length) + "개" + (eligible !== project.units.length ? "　키링 제외" : "") : "";
+            (project.units.length-project.placements.length) + "개" : "";
         $("#count").textContent = project.collectibles.length;
         $("#empty").hidden = project.collectibles.length > 0;
         const display = $("#display-filter").value;
@@ -351,7 +386,7 @@ async function planner() {
                 inputs.quantity : !data.name.trim() ? inputs.namedItem("name") : null;
             const apply = next => {
                 try {
-                    const quickPlace = event.submitter === $("#register-place") && !editing && data.category !== "keyring";
+                    const quickPlace = event.submitter === $("#register-place") && !editing;
                     const id = editing ?? next.collectibles.at(-1).id;
                     update(next,photo.changes(projects.photos,id));
                     editor.close();

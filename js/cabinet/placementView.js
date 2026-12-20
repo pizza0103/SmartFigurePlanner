@@ -21,6 +21,7 @@ export function placementMesh(result, selected = false, texture) {
     mesh.position.set(toWorld(x),toWorld(y+h/2),toWorld(z));
     mesh.rotation.y = placement.rotationDeg * Math.PI/180;
     mesh.userData.unitId = placement.unitId;
+    if (surface.hook) mesh.userData.hangingMm = h;
     mesh.userData.rotationDeg = placement.rotationDeg;
     const stroke = { color: selected ? 0x00685c : 0x233151 };
     const material = placement.virtual
@@ -41,7 +42,7 @@ function showPhoto(mesh,texture,result,selected) {
     const scale = Math.min(width/image.width,height/image.height);
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(image.width*scale,image.height*scale),
         new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,transparent:true,alphaTest:0.01}));
-    plane.position.y = (image.height*scale-height)/2;
+    plane.position.y = (image.height*scale-height)/2 * (result.surface.hook ? -1 : 1);
     mesh.material.visible = false;
     const outline = mesh.children[0].material;
     outline.color.copy(mesh.material.color);
@@ -97,6 +98,8 @@ export class PlacementView {
     constructor(engine) {
         this.engine = engine;
         this.textures = new Map();
+        this.fixtures = new THREE.Group();
+        engine.scene.add(this.fixtures);
         this.boxes = new THREE.Group();
         this.focus = new THREE.Group();
         engine.scene.add(this.boxes, this.focus);
@@ -104,6 +107,7 @@ export class PlacementView {
 
     mesh(result,selected=false) {
         const mesh = placementMesh(result,selected);
+        mesh.children[0].visible = !this.viewing;
         const photo = this.photos.get(result.item.id);
         if (!photo?.show) return mesh;
         const {blob} = photo;
@@ -131,11 +135,29 @@ export class PlacementView {
         return mesh;
     }
 
-    sync(results, surfaces, photos=new Map()) {
-        this.surfaces = surfaces;
+    collection(on) {
+        this.viewing = on;
+        for (const mesh of this.boxes.children) mesh.children[0].visible = !on;
+        this.engine.requestRender();
+    }
+
+    sync(results, geometry, shelfId, photos=new Map()) {
+        const visible = id => !shelfId || id===shelfId;
+        this.surfaces = geometry.surfaces.filter(s=>visible(s.shelfId ?? s.id));
+        for (const mesh of [...this.fixtures.children]) dispose(mesh);
+        for (const p of geometry.parts) {
+            if (!visible(p.shelfId)) continue;
+            const {width,height,depth} = p.dimensions;
+            const {x,y,z} = p.positionMm;
+            const size = [width,height,depth].map(d=>toWorld(d.valueMm));
+            const color = p.kind==="step" ? 0xb6d5d1 : p.kind==="pin" ? 0xffac43 : 0x354964;
+            const mesh = new THREE.Mesh(new THREE.BoxGeometry(...size),new THREE.MeshStandardMaterial({color}));
+            mesh.position.set(toWorld(x),toWorld(y+height.valueMm/2),toWorld(z));
+            this.fixtures.add(mesh);
+        }
         this.photos = photos;
         for (const mesh of [...this.boxes.children]) dispose(mesh);
-        for (const result of results) this.boxes.add(this.mesh(result));
+        for (const result of results) if (visible(result.shelf.id)) this.boxes.add(this.mesh(result));
         this.preview(null);
     }
 
@@ -154,11 +176,11 @@ export class PlacementView {
         }
         if (!result) return;
         const s = result.surface;
-        const highlight = new THREE.Mesh(new THREE.PlaneGeometry(toWorld(s.widthMm),toWorld(s.depthMm)),
+        const highlight = new THREE.Mesh(new THREE.PlaneGeometry(toWorld(s.hook?16:s.widthMm),toWorld(s.hook?16:s.depthMm)),
             new THREE.MeshBasicMaterial({ color:danger(result) ? 0xff5b4f : 0x009b8e,
                 transparent:true, opacity:0.28, depthWrite:false, side:THREE.DoubleSide }));
         highlight.rotation.x = -Math.PI/2;
-        highlight.position.set(0,toWorld(s.yMm+0.5),toWorld(s.centerZMm));
+        highlight.position.set(toWorld(s.centerXMm??0),toWorld(s.yMm+(s.hook?-0.5:0.5)),toWorld(s.centerZMm));
         this.focus.add(highlight,this.mesh(result,true));
     }
 
@@ -177,7 +199,7 @@ export class PlacementView {
         const mesh = hit.object;
         const bottom = mesh.position.clone();
         bottom.y -= mesh.geometry.parameters.height/2;
-        return { unitId:mesh.userData.unitId, rotationDeg:mesh.userData.rotationDeg,
+        return { unitId:mesh.userData.unitId, rotationDeg:mesh.userData.rotationDeg, hangingMm:mesh.userData.hangingMm,
             z:bottom.z*1000, offset:hit.point.sub(bottom) };
     }
 
@@ -186,9 +208,32 @@ export class PlacementView {
         if (event.clientX < rect.left || event.clientY < rect.top ||
             event.clientX >= rect.right || event.clientY >= rect.bottom) return null;
         const ray = this.ray(event).ray;
+        if (grab?.hangingMm) {
+            // Match the grabbed point on the hanging box to the nearest projected peg.
+            let best = null, limit = 36;
+            for (const s of this.surfaces) {
+                if (!s.hook) continue;
+                const point = new THREE.Vector3(toWorld(s.centerXMm),toWorld(s.yMm-grab.hangingMm),toWorld(s.centerZMm))
+                    .add(grab.offset).project(this.engine.camera);
+                const distance = Math.hypot((point.x-this.engine.pointer.x)*rect.width/2,
+                    (point.y-this.engine.pointer.y)*rect.height/2);
+                if (distance<limit) {
+                    best = {surfaceId:s.id,x:s.centerXMm,z:s.centerZMm};
+                    limit = distance;
+                }
+            }
+            return best;
+        }
         const front = Math.abs(this.engine.camera.userData.phi - Math.PI/2) < 0.04;
-        const hit = shelfTarget(ray,this.surfaces,grab,front);
+        const floors = this.surfaces.filter(s=>!s.accessoryId);
+        const steps = this.surfaces.filter(s=>s.accessoryId && !s.hook);
+        // A tread takes precedence only inside its actual footprint.
+        for (const s of steps.reverse()) {
+            const hit = shelfTarget(ray,[s],grab,front);
+            if (hit && Math.abs(hit.x-s.centerXMm)<=s.widthMm/2) return hit;
+        }
+        const hit = shelfTarget(ray,floors,grab,front);
         // The open compartment also accepts library drops and shelf clicks.
-        return hit ?? (!grab ? shelfTarget(ray,this.surfaces,null,true) : null);
+        return hit ?? (!grab ? shelfTarget(ray,floors,null,true) : null);
     }
 }
