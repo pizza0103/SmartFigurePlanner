@@ -2,16 +2,19 @@ import { displayChecks } from "./display.mjs";
 import { alphaChecks } from "./alpha.mjs";
 import { photoChecks } from "./photos.mjs";
 import { persistenceChecks } from "./persistence.mjs";
-import { placementChecks } from "./placement.mjs";
+import { frame, placementChecks } from "./placement.mjs";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
-import { chromium } from "playwright";
+import { chromium, firefox, webkit } from "playwright";
+import { releaseChecks } from "./release.mjs";
 import { preview } from "vite";
 
 const output = "output/playwright";
 await mkdir(output, { recursive: true });
 const server = await preview({ preview: { host: "127.0.0.1", port: 0, open: false } });
 const url = server.resolvedUrls.local[0];
+const engine = process.env.SFP_ENGINE || "chromium";
+const engines = { chromium, firefox, webkit };
 let browser;
 let failures = 0;
 const desktop = { width: 1440, height: 1000 };
@@ -20,8 +23,8 @@ const settle = page => page.evaluate(() => new Promise(resolve =>
 const capture = (page, name) => page.screenshot({ path: output + "/" + name + ".png", scale: "css" });
 
 async function check(name, run, options = {}, demo = true) {
-    if (process.env.SFP_CHECK && !name.includes(process.env.SFP_CHECK)) return;
-    const {readPixels,...contextOptions} = options;
+    if (process.env.SFP_CHECK && !process.env.SFP_CHECK.split(",").some(filter => name.includes(filter))) return;
+    const {readPixels,prepare,ready="#viewer canvas",...contextOptions} = options;
     const context = await browser.newContext({ viewport: desktop, ...contextOptions });
     // Keep the last frame readable between on-demand draws only for pixel comparisons.
     if (readPixels) await context.addInitScript(()=>{
@@ -30,23 +33,26 @@ async function check(name, run, options = {}, demo = true) {
             return original.call(this,type,type==="webgl2" ? {...options,preserveDrawingBuffer:true} : options);
         };
     });
+    if (prepare) await context.addInitScript(prepare);
     const page = await context.newPage();
     const errors = [];
     context.on("weberror", event => errors.push(event.error().message));
+    page.on("console", message => { if (message.type() === "error") errors.push(message.text()); });
     context.on("response", response => {
         if (response.status() >= 400) errors.push(response.status() + " " + response.url());
     });
     try {
         page.setDefaultTimeout(7000);
         await page.goto(demo ? url + "?demo=1" : url);
-        await page.locator("#viewer canvas").waitFor({ state: "attached", timeout: 10000 });
+        await page.locator(ready).waitFor({ state: "attached", timeout: 10000 });
         await settle(page);
         await run(page);
         assert.deepEqual(errors, []);
         console.log("PASS", name);
     } catch (error) {
         failures++;
-        console.error("FAIL", name, error.message, errors);
+        const status = await page.locator("#storage-note").textContent({timeout:1000}).catch(()=>null);
+        console.error("FAIL", name, error.stack, errors, status);
     } finally {
         await context.close();
     }
@@ -76,10 +82,11 @@ async function layout(page) {
 }
 
 try {
-    browser = await chromium.launch({
+    assert.ok(Object.hasOwn(engines,engine),"SFP_ENGINE must be chromium, firefox or webkit");
+    browser = await engines[engine].launch(engine === "chromium" ? {
         channel: process.env.P2A_BROWSER || (process.platform === "win32" ? "msedge" : "chromium"),
         args: ["--enable-unsafe-swiftshader"]
-    });
+    } : {});
     console.log("Browser", browser.version());
     await check("desktop, empty orbit, right pan and wheel zoom", async page => {
         await layout(page);
@@ -152,7 +159,7 @@ try {
             await layout(page);
         }
     });
-    const phone = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 };
+    const phone = { viewport: { width: 390, height: 844 }, isMobile: engine !== "firefox", hasTouch: true, deviceScaleFactor: 2 };
     await check("mobile tap selects and touch drag moves only the cube", async page => {
         const shelves = () => page.screenshot({ clip: { x: 10, y: 130, width: 370, height: 120 } });
         const fixed = await shelves();
@@ -184,7 +191,7 @@ try {
     await check("planner geometry, rejection, camera and empty project", async page => {
         await layout(page);
         const text = selector => page.locator(selector).innerText();
-        const scene = () => page.locator("canvas").screenshot();
+        const scene = () => frame(page);
         assert.equal(await text("#outer"), "900 × 1500 × 420");
         assert.equal(await text("#inner"), "864 × 354 × 402");
         assert.equal(await text("#count"), "0");
@@ -250,7 +257,7 @@ try {
         assert.equal(await text("#count"), "1");
         assert.equal(await text("#outer"), "720 × 4000 × 350");
         assert.match(await text("#items"), /구매 예정 3개/);
-    }, {}, false);
+    }, {readPixels:true}, false);
 
     await check("responsive planner, mobile registration and edits", async page => {
         for (const [width,height] of [[320,568],[844,390],[960,620],[1024,768],[390,844]]) {
@@ -282,6 +289,7 @@ try {
         await page.tap("[data-tab=stage]");
         await layout(page);
     }, phone, false);
+    await releaseChecks({check});
     await displayChecks({check,phone,settle,capture,layout});
     await alphaChecks({check,phone,layout,settle,capture});
     await placementChecks({check,settle,capture,drag,layout,phone});

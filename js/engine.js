@@ -29,6 +29,7 @@ export default class Engine {
         this.camera = createCamera(width, height);
 
         this.renderer = createRenderer(width, height);
+        if (!this.renderer) return false;
 
         this.viewer.innerHTML = "";
         this.viewer.appendChild(this.renderer.domElement);
@@ -44,6 +45,7 @@ export default class Engine {
             new ResizeObserver(() => this.onResize()).observe(this.viewer);
         }
         if (!geometry) this.animate();
+        return true;
     }
 
     bindInput() {

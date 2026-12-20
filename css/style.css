@@ -393,6 +393,13 @@ button:disabled { color: #9da7b9; cursor: default; }
     #storage-note:not(.error) { display: none; }
 }
 
+.graphics-unavailable main { display: block; }
+.graphics-unavailable #stage { display: flex; height: 100%; }
+.graphics-unavailable :is(nav,aside,.stage-head,.stage-foot,.view-modes,.zoom) { display: none; }
+#graphics-error {
+    position: relative; max-width: 36rem; margin: 1rem auto; padding: 1rem; line-height: 1.65;
+}
+
 /* Display controls share the viewport without reducing its drag area. */
 #cabinet { gap: 12px; }
 #cabinet .finish { flex: 0 0 68px; }

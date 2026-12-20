@@ -63,7 +63,11 @@ const apply = page => page.click("#editor .primary");
 export async function photoChecks({check,settle,capture,drag,phone}) {
     await check("photo upload, alpha, replacement, deletion, undo and portable backup",async page=>{
         const traffic=[];
-        page.on("request",r=>{if (/^https?:/.test(r.url())) traffic.push(r.method());});
+        const origin=new URL(page.url()).origin;
+        page.on("request",request=>{
+            if (/^https?:/.test(request.url()))
+                traffic.push({method:request.method(),origin:new URL(request.url()).origin});
+        });
         const png=await toy(page);
         const webp=await toy(page,"image/webp","#f26845");
         await add(page,"민트 탐사 로봇",png);
@@ -128,7 +132,7 @@ export async function photoChecks({check,settle,capture,drag,phone}) {
         await page.locator("#projects").waitFor({state:"hidden"});
         assert.deepEqual(await pixels(),second);
         assert.deepEqual(await backup(page),copy);
-        assert.deepEqual(traffic.filter(method=>method!=="GET"),[]);
+        assert.deepEqual(traffic.filter(request=>request.method!=="GET" || request.origin!==origin),[]);
     },{readPixels:true},false);
 
     await check("photo shelf collision and rotation use the physical box",async page=>{

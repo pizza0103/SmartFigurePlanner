@@ -18,6 +18,7 @@ async function planner() {
     const blank = () => createProject("내 장식장",presets.integrated);
     const projects = await projectPanel(blank,render,()=>engine.cancelGesture?.(),hasDraft);
     let project = projects.project;
+    let graphicsUnavailable = false;
     const form = $("#cabinet");
     const fields = form.elements;
     const editor = $("#editor");
@@ -42,6 +43,7 @@ async function planner() {
     };
 
     function hasDraft() {
+        if (graphicsUnavailable) return false;
         return !$("#inspector").hidden || finish.value !== (project.cabinet.color ?? finish.defaultValue) || fields.type.value !== project.cabinet.type ||
             numbers.some(k => (k !== "modules" || fields.type.value === "modular") &&
                 fields[k].valueAsNumber !== project.cabinet[k]);
@@ -121,8 +123,9 @@ async function planner() {
         focus.replaceChildren(new Option("전체 보기",""),...full.surfaces.map((s,i)=>new Option(i+1+"칸 집중",s.id)));
         if (full.surfaces.some(s=>s.id===previous)) focus.value = previous;
         const data = focusedGeometry(full,focus.value);
-        if (initial) engine.start(data);
-        else engine.studio.update(data);
+        if (initial) {
+            if (!engine.start(data)) return false;
+        } else engine.studio.update(data);
         const { surfaces, outer } = full;
         const first = surfaces[0];
         const heights = [...new Set(surfaces.map(s => s.clearanceMm))].sort((a,b) => a-b).join("–");
@@ -138,11 +141,22 @@ async function planner() {
         $("#stage-type").textContent = (cabinet.type === "modular" ? "적층형 " + cabinet.modules + "개" : cabinet.type==="desktop" ? "탁상형" : "일체형")
             + " · " + surfaces.length + "칸";
         $("#stage-size").textContent = (focus.value ? "선택 칸 외경 " : "") + data.outer.join(" × ");
+        return true;
     }
 
-    applyGeometry(true);
+    if (!applyGeometry(true)) {
+        graphicsUnavailable = true;
+        $("#app").classList.add("graphics-unavailable");
+        $("#graphics-error").hidden = false;
+        $("#app").inert = false;
+        return;
+    }
 
     function render(next,switched) {
+        if (graphicsUnavailable) {
+            project = next;
+            return;
+        }
         const onlyName = !switched && project.name !== next.name;
         const rebuild = switched || JSON.stringify(project.cabinet) !== JSON.stringify(next.cabinet);
         project = next;

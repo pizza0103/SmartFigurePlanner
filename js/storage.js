@@ -1,5 +1,5 @@
 import { serialize, validate } from "./domain/project.js";
-import { validatePhotos, exportPhotos, importPhotos } from "./photos.js";
+import { validatePhotos, exportPhotos, importPhotos, photoRecords, readPhotoRecords } from "./photos.js";
 
 export const MAX_BYTES = 4 * 1024 * 1024;
 export const MAX_BACKUP_BYTES = 38 * 1024 * 1024;
@@ -60,14 +60,16 @@ export async function decodeBackup(json) {
 }
 
 export function readRecord(row, id) {
-    const images = row?.recordVersion === 2;
-    if ((!images && row?.recordVersion !== 1) || Object.keys(row).length !== (images ? 6 : 5) || row.id !== id ||
+    const version = row?.recordVersion;
+    const images = version === 2 || version === 3;
+    if ((!images && version !== 1) || Object.keys(row).length !== (images ? 6 : 5) || row.id !== id ||
         typeof row.revision !== "string" || !row.revision.trim() || row.revision.length > 160 ||
         !Number.isSafeInteger(row.updatedAt) || row.updatedAt < 0 || row.updatedAt > 8640000000000000)
         throw Error("지원하지 않거나 손상된 저장 기록입니다.");
     const project = decode(row.json);
     if (project.id !== id) throw Error("저장된 프로젝트 ID가 일치하지 않습니다.");
-    const photos = images ? validatePhotos(project,row.photos) : new Map();
+    const photos = version === 3 ? readPhotoRecords(project,row.photos) :
+        images ? validatePhotos(project,row.photos) : new Map();
     if (images && !photos.size) throw Error("사진 목록이 누락됐습니다.");
     return { project, photos, revision:row.revision, updatedAt:row.updatedAt };
 }
@@ -141,17 +143,19 @@ function write(id, expected, json, photos) {
             }
             // A fresh token also disambiguates deleting and re-importing the same ID.
             const revision = crypto.randomUUID();
-            // One atomic row keeps the revision, image blobs and layout in sync.
+            // One atomic row keeps the revision, photo bytes and layout in sync.
             const next = {id,recordVersion:1,revision,updatedAt:Date.now(),json};
-            store.put(photos.size ? {...next,recordVersion:2,photos} : next);
+            store.put(photos.size ? {...next,recordVersion:3,photos} : next);
             done(revision);
         });
     });
 }
 
 export const storage = {
-    put(project,expected,photos=new Map()) {
-        return write(project.id,expected,encode(project),validatePhotos(project,photos));
+    async put(project,expected,photos=new Map()) {
+        const json = encode(project);
+        const records = await photoRecords(project,photos);
+        return write(project.id,expected,json,records);
     },
     remove(id,expected) { return write(id,expected); },
     get(id) {
