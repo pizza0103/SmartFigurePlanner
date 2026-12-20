@@ -176,12 +176,14 @@ export function placementEditor(engine, read, update, view) {
             return;
         }
         const old = current(unitId);
+        const keepSelected = dragged && selected === unitId;
         const confirm = () => {
             const options = {allowOverlap:result.overlaps.length > 0};
             const project = old ? move(read(),old.placement.id,t,options) : place(read(),unitId,t,options);
             try {
                 update(project);
-                if (selected) close();
+                if (keepSelected) open(unitId);
+                else if (selected) close();
             } catch (error) {
                 rollback(error.message);
                 return;
@@ -237,7 +239,8 @@ export function placementEditor(engine, read, update, view) {
 
     function dragPreview(unitId,t) {
         if (!t) {
-            layer.preview(null);
+            // Keep the last preview while crossing a divider. Release always
+            // raycasts again, so an invalid drop never commits a stale target.
             message("지지면 밖 · 놓으면 취소됩니다", "unsupported", true);
             return;
         }

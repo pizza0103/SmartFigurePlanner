@@ -9,6 +9,15 @@ const shelves = [18,388].map(yMm => ({id:String(yMm),yMm,widthMm:864,depthMm:402
 const dimensions = {width:dimension(150,"measured"),height:dimension(240,"measured"),depth:dimension(50,"measured")};
 const positionMm = {x:-135,y:388,z:20};
 
+test("oblique drag can land inside an open bay between projected support planes", () => {
+    const grab = {offset:new Vector3(0.03,0.143,0.025),z:20};
+    const eye = new Vector3(1.2,1.9,3.6);
+    const rayAt = y => new Ray(eye,new Vector3(-0.105,y,0.045).sub(eye).normalize());
+    assert.deepEqual(shelfTarget(rayAt(0.68),shelves,grab,false),{surfaceId:"388",x:-135,z:20});
+    assert.equal(shelfTarget(rayAt(0.38),shelves,grab,false),null);
+    assert.equal(shelfTarget(rayAt(1.1),shelves,grab,false),null);
+});
+
 test("rendered box uses the same bottom, XZ center and rotation as the domain", () => {
     for (const rotationDeg of [0,45,90]) {
         const placement = {id:"p",positionMm,rotationDeg,unitId:"u"};

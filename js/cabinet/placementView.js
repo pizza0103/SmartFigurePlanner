@@ -61,6 +61,9 @@ export function shelfTarget(ray, surfaces, grab, front) {
             best = { surfaceId:s.id, x:Math.round(point.x), z:Math.round(point.z) };
         }
     }
+    // Oblique support planes project to narrow strips. Between them, accept
+    // the open bay at the grabbed depth, leaving solid dividers unsupported.
+    if (!best && !front && grab) return shelfTarget(ray,surfaces,grab,true);
     return best;
 }
 

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { PerspectiveCamera, Vector3 } from "three";
 
 const button = ".place-unit";
 const field = key => "#placement [name=" + key + "]";
@@ -62,6 +63,36 @@ export async function front(page,settle) {
 }
 
 export async function placementChecks({check,settle,capture,drag,layout,phone}) {
+    await check("oblique shelf transfer retains active selection across the divider", async page => {
+        await register(page,"이동 모형");
+        await place(page,0,0);
+        await page.click(button);
+        await settle(page);
+        const r = await page.locator("canvas").boundingBox();
+        const camera = new PerspectiveCamera(30,r.width/r.height,1,100000);
+        camera.position.setFromSphericalCoords(Math.max(1647,1131/camera.aspect)*2.48,Math.PI/2-0.26,0.49);
+        camera.position.y += 750;
+        camera.lookAt(0,750,0);
+        camera.updateMatrixWorld();
+        const point = (x,y) => {
+            const p = new Vector3(x,y,59).project(camera);
+            return [r.x+(1+p.x)*r.width/2,r.y+(1-p.y)*r.height/2];
+        };
+        await page.mouse.move(...point(0,138));
+        await page.mouse.down();
+        await page.mouse.move(...point(0,310),{steps:6});
+        assert.match(await page.innerText("#notice"),/1칸/);
+        await page.mouse.move(...point(0,380));
+        assert.match(await page.innerText("#notice"),/취소/);
+        await page.mouse.move(...point(120,650),{steps:8});
+        assert.match(await page.innerText("#notice"),/2칸/);
+        await page.mouse.up();
+        assert.ok(await page.isVisible("#inspector"));
+        assert.equal(await text(page,"y"),"388");
+        assert.equal(await text(page,"z"),"9");
+        assert.ok(Math.abs(Number(await text(page,"x"))-120)<6);
+        await capture(page,"f-transfer");
+    }, {}, false);
     await check("preview, integer input, rotation, keyboard and unplace", async page => {
         await register(page,"전시 피규어");
         const scene = () => frame(page);
