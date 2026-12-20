@@ -10,7 +10,13 @@ export function demo(engine) {
         <section id="viewer"></section><aside>데모 전용</aside></main>
         <footer>이 화면은 내 장식장에 영향을 주지 않습니다.</footer>`;
     engine.viewer = document.querySelector("#viewer");
-    engine.start();
+    if (!engine.start()) {
+        const notice = document.createElement("p");
+        notice.setAttribute("role","alert");
+        notice.textContent = "이 브라우저에서 WebGL 2를 사용할 수 없어 3D 데모를 열 수 없습니다.";
+        engine.viewer.append(notice);
+        return;
+    }
     const cabinet = new Cabinet();
     engine.sceneManager.add(cabinet.getMesh());
     for (const shelf of cabinet.getShelves()) engine.sceneManager.add(shelf.getMesh());

@@ -18,6 +18,31 @@ export function validatePhotos(project, photos) {
     return photos;
 }
 
+// Store raw bytes because some IndexedDB implementations cannot persist Blobs.
+export async function photoRecords(project, photos) {
+    validatePhotos(project,photos);
+    const records = await Promise.all(Array.from(photos,async ([id,{blob,show}]) =>
+        [id,{type:blob.type,data:await blob.arrayBuffer(),show}]));
+    return new Map(records);
+}
+
+export function readPhotoRecords(project, records) {
+    if (!(records instanceof Map)) throw Error("사진 목록 형식을 확인하세요.");
+    const ids = new Set(project.collectibles.map(c=>c.id));
+    const photos = new Map();
+    let total = 0;
+    for (const [id,record] of records) {
+        if (!ids.has(id) || !record || Object.keys(record).length !== 3 ||
+            typeof record.show !== "boolean" || !storedTypes.includes(record.type) ||
+            !(record.data instanceof ArrayBuffer) || !record.data.byteLength ||
+            record.data.byteLength > maxStored) throw Error("수집품 사진 정보를 확인하세요.");
+        total += record.data.byteLength;
+        if (total > maxTotal) throw Error("프로젝트 사진은 변환 후 총 24 MiB까지 저장할 수 있습니다.");
+        photos.set(id,{blob:new Blob([record.data],{type:record.type}),show:record.show});
+    }
+    return photos;
+}
+
 // Read dimensions before decoding. Never treat pixel counts as physical measurements.
 function pixelSize(bytes,type) {
     const data = new DataView(bytes);

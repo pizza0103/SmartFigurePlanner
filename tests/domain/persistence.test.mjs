@@ -51,6 +51,24 @@ test("legacy rows stay readable and image records reject missing, invalid or unb
 });
 const item = { name:"Figure A", category:"figure", status:"owned", quantity:2,
     dimensions:{ width:dimension(120,"measured"), height:dimension(190,"manufacturer"), depth:dimension(100,"seller") }};
+test("binary photo records read the same bytes and reject invalid rows", async () => {
+    const p=register(start(),item);
+    const id=p.collectibles[0].id;
+    const data=new Uint8Array([1,2,3]).buffer;
+    const photo={type:"image/png",data,show:true};
+    const record={id:p.id,recordVersion:3,json:encode(p),revision:"r",updatedAt:1,
+        photos:new Map([[id,photo]])};
+    const restored=readRecord(record,p.id).photos.get(id);
+    assert.equal(restored.show,true);
+    assert.equal(restored.blob.type,"image/png");
+    assert.deepEqual(await restored.blob.arrayBuffer(),data);
+    for (const invalid of [{...photo,data:"bad"},{...photo,data:new ArrayBuffer(0)},
+        {...photo,type:"image/jpeg"},{...photo,show:"true"},{...photo,extra:true}]) {
+        assert.throws(()=>readRecord({...record,photos:new Map([[id,invalid]])},p.id));
+    }
+    assert.throws(()=>readRecord({...record,photos:new Map([["orphan",photo]])},p.id));
+});
+
 const target = (p,x=0,i=0) => ({ x,z:9,surfaceId:cabinetGeometry(p.cabinet).surfaces[i].id });
 function example() {
     const a = register(start(),item);

@@ -2,9 +2,10 @@ import * as THREE from "three";
 
 export function createRenderer(width, height) {
 
-    const renderer = new THREE.WebGLRenderer({
-        antialias: true
-    });
+    const canvas = document.createElement("canvas");
+    const context = canvas.getContext("webgl2", { alpha: false, antialias: true });
+    if (!context) return null;
+    const renderer = new THREE.WebGLRenderer({ canvas, context });
 
     renderer.setSize(width, height);
 
