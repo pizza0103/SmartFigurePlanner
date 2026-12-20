@@ -1,4 +1,5 @@
 import { alphaChecks } from "./alpha.mjs";
+import { photoChecks } from "./photos.mjs";
 import { persistenceChecks } from "./persistence.mjs";
 import { placementChecks } from "./placement.mjs";
 import assert from "node:assert/strict";
@@ -266,6 +267,7 @@ try {
         await page.fill("[name=name]", "별 모양 키링");
         await page.selectOption("[name=category]", "keyring");
         await page.fill("[name=height]", "55");
+        await page.tap("#sources summary");
         await page.selectOption("[name=heightSource]", "estimated");
         await page.waitForTimeout(450); // Let the native tap highlight fade before capture.
         await capture(page, "registration");
@@ -282,6 +284,7 @@ try {
     await alphaChecks({check,phone,layout,settle,capture});
     await placementChecks({check,settle,capture,drag,layout,phone});
     await persistenceChecks({check,settle,capture,drag,layout,phone});
+    await photoChecks({check,settle,capture,drag,layout,phone});
     assert.equal(failures, 0, failures + " browser checks failed");
 } finally {
     await browser?.close();

@@ -32,7 +32,7 @@ export function confirmChange(plan, apply) {
         () => apply(plan.apply({ removeAffected: n > 0, confirm: true })));
 }
 
-export function placementEditor(engine, read, update, view) {
+export function placementEditor(engine, read, update, view, readPhotos) {
     const layer = new PlacementView(engine);
     const canvas = engine.renderer.domElement;
     canvas.tabIndex = 0;
@@ -87,7 +87,7 @@ export function placementEditor(engine, read, update, view) {
             if (!byItem.has(unit.collectibleId)) byItem.set(unit.collectibleId,[]);
             byItem.get(unit.collectibleId).push(unit);
         }
-        layer.sync(results, cabinetGeometry(read().cabinet).surfaces);
+        layer.sync(results, cabinetGeometry(read().cabinet).surfaces,readPhotos());
         f.surface.replaceChildren(...layer.surfaces.map((s,i) => new Option((i+1)+"칸",s.id)));
         $("#library-help").hidden = !read().collectibles.some(item => item.category !== "keyring");
         $("#key").hidden = !results.length;

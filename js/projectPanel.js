@@ -1,6 +1,6 @@
 import { rename } from "./domain/project.js";
 import { Session } from "./session.js";
-import { storage, storageError, decode, MAX_BYTES } from "./storage.js";
+import { storage, storageError, encodeBackup, decodeBackup, MAX_BACKUP_BYTES } from "./storage.js";
 import { decide } from "./placementEditor.js";
 
 const $ = selector => document.querySelector(selector);
@@ -37,7 +37,7 @@ async function initial(blank) {
 
 export async function projectPanel(blank,render,cancelGesture,hasDraft) {
     const first = await initial(blank);
-    let session = new Session(first.project,first.revision,storage);
+    let session = new Session(first.project,first.revision,storage,first.photos);
     if (first.revision) remember(first.project.id);
     let warning = first.warning;
     let touched = false, timer;
@@ -121,9 +121,9 @@ export async function projectPanel(blank,render,cancelGesture,hasDraft) {
         if (document.hidden && !dialog.open && touched && session.dirty && !warning) save();
     });
 
-    function activate(project,revision) {
+    function activate(project,revision,photos) {
         clearTimeout(timer);
-        session = new Session(project,revision,storage);
+        session = new Session(project,revision,storage,photos);
         touched = false;
         warning = "";
         remember(revision ? project.id : null);
@@ -164,7 +164,7 @@ export async function projectPanel(blank,render,cancelGesture,hasDraft) {
         if (!await canLeave()) return;
         const row = await storage.get(id);
         if (!row) throw Error("저장본이 삭제되었습니다. 목록을 다시 여세요.");
-        activate(row.project,row.revision);
+        activate(row.project,row.revision,row.photos);
     }
 
     async function remove(row) {
@@ -225,40 +225,40 @@ export async function projectPanel(blank,render,cancelGesture,hasDraft) {
         activate(project,await storage.put(project,null));
     });
 
-    $("#export").onclick = () => {
-        const url = URL.createObjectURL(new Blob([session.json],{type:"application/json"}));
+    $("#export").onclick = () => run(async () => {
+        const url = URL.createObjectURL(new Blob([await encodeBackup(session)],{type:"application/json"}));
         const link = document.createElement("a");
         link.href = url;
         link.download = "smart-figure-planner.json";
         link.click();
         setTimeout(()=>URL.revokeObjectURL(url),30000);
-    };
+    });
     $("#import").onclick = () => $("#backup").click();
     $("#backup").onchange = event => {
         const file = event.target.files[0];
         event.target.value = "";
         if (!file) return;
         run(async () => {
-            if (file.size > MAX_BYTES) throw Error("4 MiB 이하의 JSON 파일을 선택하세요.");
+            if (file.size > MAX_BACKUP_BYTES) throw Error("38 MiB 이하의 JSON 파일을 선택하세요.");
             let json;
             try { json = new TextDecoder("utf-8",{fatal:true}).decode(await file.arrayBuffer()); }
             catch { throw Error("UTF-8 JSON 파일을 읽을 수 없습니다."); }
-            const project = decode(json);
+            const {project,photos} = await decodeBackup(json);
             if (!await canLeave()) return;
             const existing = await storage.get(project.id);
             if (existing && !await confirmAction("기존 프로젝트를 교체할까요?",
                 [existing.project.name + " → " + project.name,
                     "동일한 ID의 저장본이 교체됩니다. 실행 취소할 수 없습니다."],"저장본 교체")) return;
-            const revision = await storage.put(project,existing?.revision ?? null);
-            activate(project,revision);
+            const revision = await storage.put(project,existing?.revision ?? null,photos);
+            activate(project,revision,photos);
         });
     };
     refresh();
     return {
         project:session.project,
-        commit(next) {
-            if (session.project === next) return;
-            change(()=>session.commit(next));
+        get photos() { return session.photos; },
+        commit(next,photos) {
+            change(()=>session.commit(next,photos));
         }
     };
 }

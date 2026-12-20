@@ -9,6 +9,46 @@ import { decode, encode, readRecord, checkRevision, MAX_BYTES } from "../../js/s
 const spec = { type:"integrated", modules:1, widthMm:900, heightMm:1500, depthMm:420,
     levels:4, panelMm:18, shelfMm:16 };
 const start = () => createProject("전시",spec);
+
+test("photo edits share immutable blobs, track dirty state and follow deletion through history", async () => {
+    const project=register(start(),item);
+    const id=project.collectibles[0].id;
+    const blob=new Blob(["fixture"],{type:"image/png"});
+    const photos=new Map([[id,{blob,show:true}]]);
+    const writes=[];
+    const session=new Session(project,"a",{put:async (p,r,images)=>{writes.push(images); return "b";}});
+    assert.ok(session.commit(project,photos));
+    assert.ok(session.dirty);
+    await session.save();
+    assert.equal(writes[0].get(id).blob,blob);
+    session.commit(rename(project,"변경"));
+    session.commit(reviewDelete(session.project,id).apply({confirm:true,removeAffected:true}));
+    assert.equal(session.photos.size,0);
+    session.undo();
+    assert.equal(session.photos.get(id).blob,blob);
+    session.undo();
+    assert.equal(session.dirty,false);
+    session.undo();
+    assert.equal(session.photos.size,0);
+    assert.ok(session.dirty);
+    session.redo();
+    assert.equal(session.dirty,false);
+    assert.throws(()=>session.commit(project,new Map([["orphan",{blob,show:true}]])));
+    assert.throws(()=>session.commit(project,new Map([[id,{blob:"https://example.org",show:true}]])));
+});
+
+test("legacy rows stay readable and image records reject missing, invalid or unbound photos", () => {
+    const p=register(start(),item);
+    const row={id:p.id,recordVersion:1,json:encode(p),revision:"r",updatedAt:1};
+    assert.equal(readRecord(row,p.id).photos.size,0);
+    const image={show:false,blob:new Blob(["a"],{type:"image/webp"})};
+    const photos=new Map([[p.collectibles[0].id,image]]);
+    const next={...row,recordVersion:2,photos};
+    assert.equal(readRecord(next,p.id).photos.get(p.collectibles[0].id),image);
+    for (const invalid of [null,{},new Map(),new Map([["wrong",image]]),
+        new Map([[p.collectibles[0].id,{...image,show:1}]])])
+        assert.throws(()=>readRecord({...next,photos:invalid},p.id));
+});
 const item = { name:"Figure A", category:"figure", status:"owned", quantity:2,
     dimensions:{ width:dimension(120,"measured"), height:dimension(190,"manufacturer"), depth:dimension(100,"seller") }};
 const target = (p,x=0,i=0) => ({ x,z:9,surfaceId:cabinetGeometry(p.cabinet).surfaces[i].id });

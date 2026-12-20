@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Ray, Vector3, Box3 } from "three";
+import { Ray, Vector3, Box3, Texture } from "three";
 import { dimension } from "../../js/domain/project.js";
 import { footprint } from "../../js/domain/spatial.js";
 import { placementMesh, shelfTarget } from "../../js/cabinet/placementView.js";
@@ -8,6 +8,21 @@ import { placementMesh, shelfTarget } from "../../js/cabinet/placementView.js";
 const shelves = [18,388].map(yMm => ({id:String(yMm),yMm,widthMm:864,depthMm:402,centerZMm:9,clearanceMm:354}));
 const dimensions = {width:dimension(150,"measured"),height:dimension(240,"measured"),depth:dimension(50,"measured")};
 const positionMm = {x:-135,y:388,z:20};
+
+test("a narrow transparent photo fits the front elevation without shrinking its rotated hit box", () => {
+    const texture=new Texture({width:50,height:200});
+    const placement={positionMm,rotationDeg:45,unitId:"u"};
+    const result={placement,item:{dimensions},state:"clear",surface:shelves[1]};
+    const mesh=placementMesh(result,true,texture);
+    assert.equal(mesh.geometry.parameters.depth,0.05);
+    assert.equal(mesh.geometry.parameters.width,0.15);
+    const plane=mesh.children.find(c=>c.material.map===texture);
+    assert.ok(plane.material.transparent);
+    assert.equal(plane.geometry.parameters.width,0.06);
+    assert.equal(plane.geometry.parameters.height,0.24);
+    assert.equal(mesh.rotation.y,Math.PI/4);
+    assert.equal(placementMesh(result).material.visible,true);
+});
 
 test("oblique drag can land inside an open bay between projected support planes", () => {
     const grab = {offset:new Vector3(0.03,0.143,0.025),z:20};

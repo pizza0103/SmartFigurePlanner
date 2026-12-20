@@ -1,6 +1,8 @@
 import { serialize, validate } from "./domain/project.js";
+import { validatePhotos, exportPhotos, importPhotos } from "./photos.js";
 
 export const MAX_BYTES = 4 * 1024 * 1024;
+export const MAX_BACKUP_BYTES = 38 * 1024 * 1024;
 const database = "smart-figure-planner";
 const table = "projects";
 const encoder = new TextEncoder();
@@ -41,14 +43,33 @@ export function decode(json) {
     return validate(data);
 }
 
+export async function encodeBackup({project,json,photos}) {
+    if (!photos.size) return json;
+    return JSON.stringify({backupVersion:1,project,photos:await exportPhotos(photos)});
+}
+
+export async function decodeBackup(json) {
+    if (json.length > MAX_BACKUP_BYTES) throw Error("백업 파일이 너무 큽니다.");
+    let data;
+    try { data = JSON.parse(json); }
+    catch { throw Error("JSON 파일을 읽을 수 없습니다."); }
+    if (data?.backupVersion !== 1) return {project:decode(json),photos:new Map()};
+    if (Object.keys(data).length !== 3) throw Error("백업 형식을 확인하세요.");
+    const project = decode(JSON.stringify(data.project));
+    return {project,photos:await importPhotos(project,data.photos)};
+}
+
 export function readRecord(row, id) {
-    if (row?.recordVersion !== 1 || Object.keys(row).length !== 5 || row.id !== id ||
+    const images = row?.recordVersion === 2;
+    if ((!images && row?.recordVersion !== 1) || Object.keys(row).length !== (images ? 6 : 5) || row.id !== id ||
         typeof row.revision !== "string" || !row.revision.trim() || row.revision.length > 160 ||
         !Number.isSafeInteger(row.updatedAt) || row.updatedAt < 0 || row.updatedAt > 8640000000000000)
         throw Error("지원하지 않거나 손상된 저장 기록입니다.");
     const project = decode(row.json);
     if (project.id !== id) throw Error("저장된 프로젝트 ID가 일치하지 않습니다.");
-    return { project, revision:row.revision, updatedAt:row.updatedAt };
+    const photos = images ? validatePhotos(project,row.photos) : new Map();
+    if (images && !photos.size) throw Error("사진 목록이 누락됐습니다.");
+    return { project, photos, revision:row.revision, updatedAt:row.updatedAt };
 }
 
 export function checkRevision(actual, expected) {
@@ -108,7 +129,7 @@ async function transact(mode, operation) {
     }
 }
 
-function write(id, expected, json) {
+function write(id, expected, json, photos) {
     return transact("readwrite",(store,guard,done) => {
         store.get(id).onsuccess = guard(row => {
             const existing = row === undefined ? null : readRecord(row,id);
@@ -120,14 +141,18 @@ function write(id, expected, json) {
             }
             // A fresh token also disambiguates deleting and re-importing the same ID.
             const revision = crypto.randomUUID();
-            store.put({id,recordVersion:1,revision,updatedAt:Date.now(),json});
+            // One atomic row keeps the revision, image blobs and layout in sync.
+            const next = {id,recordVersion:1,revision,updatedAt:Date.now(),json};
+            store.put(photos.size ? {...next,recordVersion:2,photos} : next);
             done(revision);
         });
     });
 }
 
 export const storage = {
-    put(project,expected) { return write(project.id,expected,encode(project)); },
+    put(project,expected,photos=new Map()) {
+        return write(project.id,expected,encode(project),validatePhotos(project,photos));
+    },
     remove(id,expected) { return write(id,expected); },
     get(id) {
         return transact("readonly",(store,guard,done) => {

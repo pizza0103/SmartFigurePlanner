@@ -1,4 +1,5 @@
 import { projectPanel } from "./projectPanel.js";
+import { photoEditor, thumbnail } from "./photoEditor.js";
 import { placementEditor, confirmChange, decide } from "./placementEditor.js";
 import Engine from "./engine.js";
 import { demo } from "./demo.js";
@@ -23,6 +24,7 @@ async function planner() {
     const editor = $("#editor");
     const itemForm = $("#collectible");
     const inputs = itemForm.elements;
+    const photo = photoEditor();
     const labels = { figure:"피규어", gashapon:"가샤폰", acrylic:"아크릴 스탠드", keyring:"키링", custom:"기타" };
     const provenance = { measured:"직접 측정", manufacturer:"제조사", seller:"판매처", estimated:"추정", unknown:"미확인" };
     let editing = null;
@@ -134,7 +136,7 @@ async function planner() {
     }
 
     const update = projects.commit;
-    const placements = placementEditor(engine, () => project, update, view);
+    const placements = placementEditor(engine, () => project, update, view, () => projects.photos);
 
     form.onchange = mode;
     form.oninput = () => { $("#cabinet .error").textContent = ""; };
@@ -168,18 +170,34 @@ async function planner() {
         $("#category-filter").add(new Option(labels[key], key));
     }
     const axisNames = ["너비 X", "높이 Y", "깊이 Z"];
+    const common = $("#common-source");
+    const detailed = $("#sources");
+    for (const source of sources) common.add(new Option(provenance[source],source));
+    common.onchange = () => {
+        for (const key of axes) {
+            if (inputs[key].value) inputs[key+"Source"].value = common.value;
+        }
+        common.options[0].textContent = "출처 선택";
+    };
+    function reflectSources() {
+        const values = new Set(axes.filter(k=>inputs[k].value).map(k=>inputs[k+"Source"].value));
+        common.value = values.size === 1 ? [...values][0] : "unknown";
+        common.options[0].textContent = values.size > 1 ? "축별 설정" : "출처 선택";
+    }
     for (const [i,key] of axes.entries()) {
         const name = axisNames[i];
-        const row = document.createElement("div");
-        row.className = "axis";
-        row.innerHTML = `<label for="${key}">${name}</label>
-            <input id="${key}" type="number" name="${key}" placeholder="미확인">
-            <select name="${key}Source" aria-label="${name} 출처"></select>`;
-        $("#axes").append(row);
+        const label = document.createElement("label");
+        label.innerHTML = `${name}<input id="${key}" type="number" name="${key}" placeholder="미확인">`;
+        $("#axes").append(label);
+        const row = document.createElement("label");
+        row.innerHTML = `${name}<select name="${key}Source" aria-label="${name} 출처"></select>`;
+        $("#source-fields").append(row);
         const select = row.querySelector("select");
+        select.onchange = reflectSources;
         select.add(new Option("미확인", "unknown"));
         for (const source of sources) select.add(new Option(provenance[source], source));
         inputs[key].oninput = () => {
+            if (select.disabled && inputs[key].value) select.value = common.value;
             select.disabled = inputs[key].value === "";
             if (select.disabled) select.value = "unknown";
             select.options[0].textContent = select.disabled ? "미확인" : "출처 선택";
@@ -202,6 +220,7 @@ async function planner() {
     function openItem(item) {
         editing = item?.id ?? null;
         itemForm.reset();
+        photo.reset(projects.photos.get(editing));
         $("#delete-item").hidden = !editing;
         clearItemError();
         $("#editor-title").textContent = editing ? "수집품 수정" : "수집품 등록";
@@ -209,9 +228,12 @@ async function planner() {
         if (item) for (const field of ["name","category","quantity","status"]) inputs[field].value = item[field];
         for (const key of axes) {
             inputs[key].value = item?.dimensions[key].valueMm ?? "";
+            inputs[key+"Source"].disabled = false;
             inputs[key+"Source"].value = item?.dimensions[key].source ?? "unknown";
             inputs[key].oninput();
         }
+        reflectSources();
+        detailed.open = common.value === "unknown" && axes.some(k=>inputs[k].value);
         placementChoice();
         editor.showModal();
     }
@@ -260,6 +282,8 @@ async function planner() {
                 origins.className = "unverified";
                 origins.textContent += " · 치수 확인 필요";
             }
+            const image = projects.photos.get(item.id);
+            if (image) button.append(thumbnail(image.blob));
             button.append(title, meta, dims, origins);
             button.onclick = () => openItem(item);
             button.className = "edit-item";
@@ -306,6 +330,7 @@ async function planner() {
     $("#cancel").onclick = () => editor.close();
     itemForm.onsubmit = event => {
         event.preventDefault();
+        if ($("#choose-photo").disabled) return;
         let field;
         let axisName;
         try {
@@ -327,7 +352,8 @@ async function planner() {
             const apply = next => {
                 try {
                     const quickPlace = event.submitter === $("#register-place") && !editing && data.category !== "keyring";
-                    update(next);
+                    const id = editing ?? next.collectibles.at(-1).id;
+                    update(next,photo.changes(projects.photos,id));
                     editor.close();
                     if (!editing) {
                         const item = next.collectibles.at(-1);
@@ -347,11 +373,15 @@ async function planner() {
                     $("#collectible .error").textContent = error.message;
                 }
             };
-            if (editing) confirmChange(reviewEdit(project, editing, data), apply);
+            const original = project.collectibles.find(c=>c.id === editing);
+            if (original && Object.keys(data).every(key=>JSON.stringify(data[key]) === JSON.stringify(original[key])))
+                apply(project);
+            else if (editing) confirmChange(reviewEdit(project, editing, data), apply);
             else apply(register(project, data));
         } catch (error) {
             $("#item-error").textContent = (axisName ? axisName+" · " : "") + error.message;
             if (field) {
+                if (detailed.contains(field)) detailed.open = true;
                 field.setAttribute("aria-invalid","true");
                 field.setAttribute("aria-describedby","item-error");
                 field.focus();

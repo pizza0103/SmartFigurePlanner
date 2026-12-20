@@ -26,7 +26,7 @@ async function reload(page) {
     await page.locator("canvas").waitFor();
 }
 
-async function backup(page) {
+export async function backup(page) {
     await projects(page);
     const download = page.waitForEvent("download");
     await page.click("#export");
@@ -37,7 +37,7 @@ async function backup(page) {
     return data;
 }
 
-async function upload(page,data) {
+export async function upload(page,data) {
     const raw = typeof data === "string" ? data : JSON.stringify(data);
     await page.setInputFiles("#backup",{name:"test.json",mimeType:"application/json",buffer:Buffer.from(raw)});
 }

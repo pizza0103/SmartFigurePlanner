@@ -12,6 +12,7 @@ export async function register(page,name,options = {}) {
     if (options.category) await page.selectOption("[name=category]",options.category);
     if (options.virtual) await page.selectOption("[name=status]", "wishlist");
     if (options.quantity) await page.fill("[name=quantity]", String(options.quantity));
+    await page.click("#sources summary");
     for (const [index,axis] of ["width","height","depth"].entries()) {
         const value = (options.size ?? [160,240,100])[index];
         if (value == null) continue;

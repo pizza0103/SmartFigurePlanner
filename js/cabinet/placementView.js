@@ -4,7 +4,7 @@ import { provisional } from "../domain/spatial.js";
 const toWorld = mm => mm / 1000;
 const danger = r => ["overlap","outside","unsupported"].includes(r.state);
 
-export function placementMesh(result, selected = false) {
+export function placementMesh(result, selected = false, texture) {
     const { placement, item, surface } = result;
     const { x,y,z } = placement.positionMm;
     const { width, height, depth } = item.dimensions;
@@ -29,7 +29,25 @@ export function placementMesh(result, selected = false) {
     const outline = new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry), material);
     outline.computeLineDistances();
     mesh.add(outline);
+    if (texture) showPhoto(mesh,texture,result,selected);
     return mesh;
+}
+
+function showPhoto(mesh,texture,result,selected) {
+    // Keep the box for raycasting. Fit the image inside the local XY elevation,
+    // anchored at shelf height. Yaw is inherited from the physical proxy.
+    const {width,height} = mesh.geometry.parameters;
+    const image = texture.image;
+    const scale = Math.min(width/image.width,height/image.height);
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(image.width*scale,image.height*scale),
+        new THREE.MeshBasicMaterial({map:texture,side:THREE.DoubleSide,transparent:true,alphaTest:0.01}));
+    plane.position.y = (image.height*scale-height)/2;
+    mesh.material.visible = false;
+    const outline = mesh.children[0].material;
+    outline.color.copy(mesh.material.color);
+    outline.transparent = true;
+    outline.opacity = selected || danger(result) ? 1 : 0.38;
+    mesh.add(plane);
 }
 
 const up = new THREE.Vector3(0,1,0);
@@ -78,15 +96,46 @@ function dispose(node) {
 export class PlacementView {
     constructor(engine) {
         this.engine = engine;
+        this.textures = new Map();
         this.boxes = new THREE.Group();
         this.focus = new THREE.Group();
         engine.scene.add(this.boxes, this.focus);
     }
 
-    sync(results, surfaces) {
+    mesh(result,selected=false) {
+        const mesh = placementMesh(result,selected);
+        const photo = this.photos.get(result.item.id);
+        if (!photo?.show) return mesh;
+        const {blob} = photo;
+        let entry = this.textures.get(blob);
+        if (!entry) {
+            const url = URL.createObjectURL(blob);
+            entry = {url};
+            this.textures.set(blob,entry);
+            entry.texture = new THREE.TextureLoader().load(url, texture => {
+                URL.revokeObjectURL(url);
+                if (this.textures.get(blob) !== entry) return;
+                texture.colorSpace = THREE.SRGBColorSpace;
+                entry.ready = true;
+                for (const group of [this.boxes,this.focus]) {
+                    for (const node of group.children) {
+                        if (node.photo === entry) showPhoto(node,texture,node.result,group === this.focus);
+                    }
+                }
+                this.engine.requestRender();
+            },undefined,() => URL.revokeObjectURL(url));
+        }
+        mesh.photo = entry;
+        mesh.result = result;
+        if (entry.ready) showPhoto(mesh,entry.texture,result,selected);
+        return mesh;
+    }
+
+    sync(results, surfaces, photos=new Map()) {
         this.surfaces = surfaces;
+        this.photos = photos;
         for (const mesh of [...this.boxes.children]) dispose(mesh);
-        for (const result of results) this.boxes.add(placementMesh(result));
+        for (const result of results) this.boxes.add(this.mesh(result));
         this.preview(null);
     }
 
@@ -94,6 +143,15 @@ export class PlacementView {
         this.engine.requestRender();
         for (const node of [...this.focus.children]) dispose(node);
         for (const mesh of this.boxes.children) mesh.visible = mesh.userData.unitId !== result?.placement.unitId;
+        if (!result) {
+            const used = new Set(this.boxes.children.map(mesh=>mesh.photo));
+            for (const [blob,entry] of this.textures) {
+                if (used.has(entry)) continue;
+                URL.revokeObjectURL(entry.url);
+                entry.texture.dispose();
+                this.textures.delete(blob);
+            }
+        }
         if (!result) return;
         const s = result.surface;
         const highlight = new THREE.Mesh(new THREE.PlaneGeometry(toWorld(s.widthMm),toWorld(s.depthMm)),
@@ -101,7 +159,7 @@ export class PlacementView {
                 transparent:true, opacity:0.28, depthWrite:false, side:THREE.DoubleSide }));
         highlight.rotation.x = -Math.PI/2;
         highlight.position.set(0,toWorld(s.yMm+0.5),toWorld(s.centerZMm));
-        this.focus.add(highlight,placementMesh(result,true));
+        this.focus.add(highlight,this.mesh(result,true));
     }
 
     ray(event) {
