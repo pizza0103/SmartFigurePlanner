@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { backup, upload } from "./persistence.mjs";
+import { backup, projects, upload } from "./persistence.mjs";
 import { toy } from "./photos.mjs";
 import { frame, front, register } from "./placement.mjs";
 
@@ -60,8 +60,10 @@ export async function displayChecks({check,phone,settle,capture,layout}) {
         assert.equal(data.project.placements.length,9);
         assert.equal(data.project.accessories.length,2);
         assert.equal(data.project.cabinet.color,"#c59870");
-        await page.click("#manage");
+        await projects(page);
         await upload(page,data);
+        await page.locator("#decision[open]").waitFor();
+        assert.equal(await page.innerText("#question"),"기존 프로젝트를 교체할까요?");
         await page.click("#accept");
         await page.locator("#projects").waitFor({state:"hidden"});
         assert.deepEqual(await backup(page),data);

@@ -9,7 +9,7 @@ const closed = page => page.locator("#projects").waitFor({state:"hidden"});
 const cancel = page => page.click("#decision [value=cancel]");
 const name = page => page.innerText("#current-name");
 
-async function projects(page) {
+export async function projects(page) {
     await page.click("#manage");
     await ready(page);
 }
