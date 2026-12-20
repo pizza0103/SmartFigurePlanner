@@ -22,7 +22,7 @@ export function placementMesh(result, selected = false) {
     mesh.rotation.y = placement.rotationDeg * Math.PI/180;
     mesh.userData.unitId = placement.unitId;
     mesh.userData.rotationDeg = placement.rotationDeg;
-    const stroke = { color: selected ? 0x233cfe : 0x233151 };
+    const stroke = { color: selected ? 0x00685c : 0x233151 };
     const material = placement.virtual
         ? new THREE.LineDashedMaterial({ ...stroke, dashSize:0.016, gapSize:0.008 })
         : new THREE.LineBasicMaterial(stroke);
@@ -88,12 +88,13 @@ export class PlacementView {
     }
 
     preview(result) {
+        this.engine.requestRender();
         for (const node of [...this.focus.children]) dispose(node);
         for (const mesh of this.boxes.children) mesh.visible = mesh.userData.unitId !== result?.placement.unitId;
         if (!result) return;
         const s = result.surface;
         const highlight = new THREE.Mesh(new THREE.PlaneGeometry(toWorld(s.widthMm),toWorld(s.depthMm)),
-            new THREE.MeshBasicMaterial({ color:danger(result) ? 0xff5b4f : 0x375fff,
+            new THREE.MeshBasicMaterial({ color:danger(result) ? 0xff5b4f : 0x009b8e,
                 transparent:true, opacity:0.28, depthWrite:false, side:THREE.DoubleSide }));
         highlight.rotation.x = -Math.PI/2;
         highlight.position.set(0,toWorld(s.yMm+0.5),toWorld(s.centerZMm));

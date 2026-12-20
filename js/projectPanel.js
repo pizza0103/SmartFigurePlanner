@@ -58,8 +58,9 @@ export async function projectPanel(blank,render,cancelGesture,hasDraft) {
         status.dataset.mode = session.pending ? "saving" : warning ? "error" :
             session.dirty ? "dirty" : "saved";
         status.textContent = session.pending ? "저장 중…" : warning ? "저장 확인 필요" :
-            session.dirty ? "저장 안 됨" : "이 기기에 저장됨";
-        $("#storage-note").textContent = warning || "이 브라우저에만 저장됩니다. 중요한 작업은 JSON으로 백업하세요.";
+            session.dirty ? (touched ? "저장 대기 중" : "새 프로젝트") : "이 브라우저에 저장됨";
+        $("#save").textContent = warning && !session.pending ? "재시도" : "저장";
+        $("#storage-note").textContent = warning ? warning+" 프로젝트 메뉴에서 JSON으로 백업할 수 있습니다." : "확정한 변경은 이 브라우저에 자동 저장됩니다. 프로젝트 메뉴에서 JSON 백업을 내려받을 수 있습니다.";
         $("#storage-note").classList.toggle("error",!!warning);
     }
 

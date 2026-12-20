@@ -10,15 +10,17 @@
 <body>
 <div id="app">
     <header>
-        <h1><svg width="33" height="36" viewBox="0 0 34 38" aria-hidden="true">
-            <path fill="#4257dc" d="M17 0 33 8v22l-16 8L1 30V8z"/>
-            <path fill="#a9c0ff" d="m17 0 16 8-16 8L1 8z"/>
-            <path fill="#2d3fb2" d="m17 16 16-8v22l-16 8z"/>
-            <path stroke="white" stroke-width="2" d="m1 19 16 8 16-8M17 16v22M1 8l16 8 16-8" fill="none"/>
+        <h1><svg width="34" height="36" viewBox="0 0 34 36" aria-hidden="true">
+            <path fill="#08675e" d="M2 6 22 2l10 5v24l-20 4-10-5z"/>
+            <path fill="#53c0ae" d="M2 6 22 2l10 5-20 4z"/>
+            <path fill="#14534f" d="M2 6 12 11v24L2 30z"/>
+            <path stroke="white" stroke-width="1.8" d="M15 20l14-3M15 30l14-3"/>
+            <circle fill="#ffc064" cx="22" cy="15" r="3.5"/>
+            <path fill="#c0f0e7" d="M18 23l7-1.5v5L18 28z"/>
         </svg>Smart Figure Planner</h1>
-        <button id="manage" aria-label="프로젝트 관리" title="프로젝트 열기, 이름 변경, 백업">
+        <button id="manage" aria-labelledby="current-name manage-label" aria-haspopup="dialog" title="프로젝트 열기, 이름 변경, 백업">
             <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 6a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2v10H2z"/></svg>
-            <span id="current-name">프로젝트</span><span aria-hidden="true">⌄</span>
+            <span id="manage-label" hidden>프로젝트 관리</span><span id="current-name">프로젝트</span><span aria-hidden="true">⌄</span>
         </button>
         <div class="history">
             <button id="undo" title="실행 취소 (Ctrl+Z)" aria-label="실행 취소" disabled>
@@ -30,14 +32,14 @@
         </div>
         <output id="save-state" role="status">불러오는 중…</output>
         <button id="save">저장</button>
-        <a href="?demo=1" target="_blank" rel="noopener">조작 데모 ↗</a>
+
     </header>
     <nav aria-label="보기">
         <button data-tab="settings">장식장</button><button data-tab="stage" aria-pressed="true">3D 보기</button><button data-tab="library">수집품</button>
     </nav>
     <main data-view="stage">
-        <aside id="settings">
-            <h2>장식장 설정</h2>
+        <aside id="settings" aria-label="장식장 설정">
+            <h2><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 3h16v17H4zM4 11h16M6 20v2m12-2v2M9 7h1m4 8h1"/></svg>장식장 설정</h2>
             <form id="cabinet" novalidate>
                 <fieldset>
                     <legend>구조</legend>
@@ -73,7 +75,7 @@
                 <dl><dt>전체 외경</dt><dd id="outer"></dd><dt>칸 내경</dt><dd id="inner"></dd></dl>
                 <details><summary id="summary"></summary><div id="surfaces"></div></details>
             </section>
-            <a class="mobile-demo" href="?demo=1" target="_blank" rel="noopener">큐브 조작 데모 열기 ↗</a>
+            <a class="mobile-demo" href="?demo=1" target="_blank" rel="noopener">별도 화면에서 조작 연습 ↗</a>
         </aside>
         <section id="stage" aria-label="장식장 미리보기">
             <div class="stage-head">
@@ -82,22 +84,31 @@
                     <button id="fit" aria-label="기본 시점" title="기본 시점"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6M9 21H3v-6"/><circle cx="12" cy="12" r="3"/></svg></button>
                     <button id="front">정면</button>
                     <button id="measure" aria-pressed="true">치수</button>
+                    <button id="expand" aria-pressed="false" aria-label="3D 화면 넓게 보기" title="넓게 보기"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6M4 4l6 6m10 4v6h-6m6 0-6-6"/></svg></button>
                 </div>
             </div>
             <div id="key" hidden>
-                <span>실선 보유</span><span>점선 구매 예정</span><span>주황 미검증</span><strong id="conflicts"></strong>
+                <span>보유</span><span>구매 예정</span><span>치수 미확인·추정</span><strong id="conflicts"></strong>
             </div>
             <div class="scene"><div id="viewer"></div><svg id="guides" aria-hidden="true"></svg>
                 <output id="notice" role="status" hidden></output></div>
+            <div class="zoom">
+                <button id="zoom-in" aria-label="확대" title="확대">+</button>
+                <button id="zoom-out" aria-label="축소" title="축소">−</button>
+            </div>
+            <button id="start-item" aria-haspopup="dialog" hidden>＋ 첫 수집품 등록</button>
             <div class="stage-foot">
                 <div class="legend"><b>mm</b><span id="stage-size"></span></div>
                 <span class="mouse">드래그 회전 · 우클릭 이동 · 휠 확대</span>
                 <span class="touch">한 손가락으로 회전</span>
             </div>
         </section>
-        <aside id="library">
-            <h2>내 수집품 <span id="count">0</span></h2>
-            <button class="primary" id="add">＋ 수집품 등록</button>
+        <aside id="library" aria-label="내 수집품">
+            <div class="library-head">
+                <h2>내 수집품 <span id="count">0</span></h2>
+                <button class="primary" id="add" aria-haspopup="dialog">＋ 수집품 등록</button>
+            </div>
+            <p id="totals"></p>
             <form id="filters" aria-label="수집품 검색과 필터" hidden>
                 <div class="filter-row"><input type="search" id="search" placeholder="수집품 검색" aria-label="수집품 검색">
                     <button type="button" id="clear-filters">초기화</button></div>
@@ -107,27 +118,39 @@
                     <select id="display-filter" aria-label="배치 필터"><option value="">배치 상태</option><option value="placed">배치됨</option><option value="unplaced">미배치</option></select>
                 </div>
             </form>
-            <p id="no-match" class="hint" hidden>조건에 맞는 수집품이 없습니다.</p>
+            <p id="no-match" class="hint" role="status" hidden>검색 결과가 없어요. 검색어를 바꾸거나 필터를 초기화해 보세요.</p>
             <div id="empty">
-                <svg viewBox="0 0 138 112" width="138" height="112" aria-hidden="true">
-                    <ellipse cx="69" cy="98" rx="52" ry="7" fill="#eff1fc"/>
-                    <g stroke="#5a6ac4" stroke-width="1.7" stroke-linejoin="round">
-                        <path fill="#c6d0fc" d="M32 48 69 34l37 14-37 14z"/>
-                        <path fill="#eef1ff" d="M32 48v34l37 16V62z"/>
-                        <path fill="#d8e0ff" d="M69 62v36l37-16V48z"/>
-                        <path fill="#f4f6ff" d="m32 48-12 14 37 15 12-15 13 15 37-15-13-14-37 14z"/>
-                        <path fill="#ffdc91" d="M65 8Q67 24 82 26 67 28 65 44 63 28 48 26 63 24 65 8Z"/>
-                        <path fill="#ccd6ff" d="M97 15q1 9 9 10-8 1-9 10-1-9-9-10 8-1 9-10Z"/>
+                <svg width="186" height="132" viewBox="0 0 186 132" aria-hidden="true">
+                    <ellipse cx="94" cy="111" rx="86" ry="9" fill="#e3efec"/>
+                    <path fill="#167568" d="M14 92h158v12H14z"/>
+                    <path fill="#abdcd2" d="M14 92l15-9h128l15 9z"/>
+                    <g stroke="#203f40" stroke-width="2" stroke-linejoin="round">
+                        <path fill="#f9b958" d="M76 54Q68 55 65 70v15h50V70q0-15-10-16"/>
+                        <rect fill="#fff5d8" x="70" y="66" width="40" height="20" rx="7"/>
+                        <rect fill="#c7ece3" x="57" y="22" width="67" height="42" rx="17"/>
+                        <rect fill="#1a4648" x="67" y="32" width="47" height="23" rx="11"/>
+                        <path d="M90 22V12M90 67v18"/>
+                        <circle fill="#ffc05f" cx="90" cy="10" r="5"/>
+                        <circle fill="#fff" cx="42" cy="71" r="17"/>
+                        <path fill="#fcad63" d="M25 71h34a17 17 0 0 1-34 0Z"/>
+                        <path fill="#9ca9eb" d="m146 42 6 13 14 2-10 10 2 15-12-7-13 7 2-15-10-10 14-2z"/>
+                        <path d="M146 76v10m-14 1h28"/>
                     </g>
+                    <path stroke="#acf0e0" stroke-width="5" stroke-linecap="round" d="M81 41v5m18-5v5"/>
+                    <path stroke="#337c71" stroke-width="3" d="M30 29h14m-7-7v14m102-17h10m-5-5v10"/>
                 </svg>
-                <strong>첫 수집품을 등록해 보세요</strong>
-                <p>치수는 나중에 입력해도 돼요.</p>
+                <strong>어떤 수집품부터 전시할까요?</strong>
+                <p>이름만으로도 등록할 수 있어요.<br>실제 치수를 입력하면 선반에 맞는지<br>확인할 수 있습니다.</p>
+                <p class="tip">등록 후 배치를 누르면 첫 칸에서<br>미리 볼 수 있어요.</p>
             </div>
-            <p id="library-help" class="hint" hidden>개체를 골라 배치 버튼을 누르거나 선반으로 끌어 놓으세요.</p>
+            <p id="library-help" class="hint" hidden>배치 버튼을 누르거나 선반으로 끌어 놓으세요.</p>
+            <p id="result-count" role="status"></p>
             <ul id="items"></ul>
+            <div id="pages" hidden><button id="previous">이전</button><span id="page-number"></span><button id="more">다음</button></div>
         </aside>
-        <aside id="inspector" hidden>
+        <aside id="inspector" aria-labelledby="selected-title" hidden>
             <div class="inspector-head"><h2 id="selected-title"></h2>
+                <button id="coordinates-toggle" type="button" aria-controls="coordinates" aria-pressed="false">좌표</button>
                 <button id="close-placement" type="button">목록</button></div>
             <p id="unit-label"></p>
             <form id="placement" novalidate>
@@ -136,7 +159,7 @@
                     <label>회전 (°)<input type="number" name="angle" min="0" max="359" step="1"></label>
                     <button id="quarter" type="button" aria-label="90도 회전">↻ 90°</button>
                 </div>
-                <div class="fields">
+                <div id="coordinates" class="fields coordinates">
                     <label>X (mm)<input name="x" type="number" step="1"></label>
                     <label>Z (mm)<input name="z" type="number" step="1"></label>
                     <label>Y (mm)<input name="y" type="number" readonly></label>
@@ -147,7 +170,7 @@
                     <button id="unplace" type="button">배치 해제</button>
                     <button class="primary" type="submit">배치 확정</button>
                 </div>
-                <p class="hint">3D 화면에서 방향키로 1 mm, Shift와 함께 10 mm 이동합니다. R 회전 · Enter 적용 · Esc 취소</p>
+                <p class="hint" id="key-help">3D 화면에서 방향키로 1 mm, Shift와 함께 10 mm 이동합니다. R 회전 · Enter 적용 · Esc 취소</p>
             </form>
         </aside>
     </main>
@@ -170,18 +193,18 @@
 <dialog id="editor" aria-labelledby="editor-title">
     <form id="collectible" novalidate>
         <h2 id="editor-title">수집품 등록</h2>
-        <label>이름<input name="name" maxlength="100" placeholder="수집품 이름" autocomplete="off" autofocus></label>
+        <label>이름<input required name="name" maxlength="100" placeholder="수집품 이름" autocomplete="off" autofocus></label>
         <div class="fields">
             <label>분류<select name="category"></select></label>
             <label>상태<select name="status"><option value="owned">보유</option><option value="wishlist">구매 예정</option></select></label>
             <label>수량<input name="quantity" type="number" min="1" max="9999" value="1"></label>
         </div>
         <fieldset><legend>전시 치수와 출처 (mm)</legend>
-            <p class="hint">모르는 치수는 비워 두세요. 미확인으로 표시됩니다.</p>
+            <p class="hint">입력한 치수마다 출처를 선택하세요. 모르는 치수는 비워 두면 미확인으로 표시됩니다.</p>
             <div id="axes"></div>
         </fieldset>
-        <p class="error" role="alert"></p>
-        <div class="actions"><button type="button" id="delete-item" hidden>삭제</button><button id="cancel" type="button">취소</button><button class="primary" type="submit">등록</button></div>
+        <p id="item-error" class="error" role="alert"></p>
+        <div class="actions"><button type="button" id="delete-item" hidden>삭제</button><button id="cancel" type="button">취소</button><button class="primary" type="submit">등록</button><button id="register-place" type="submit">등록 후 배치</button></div>
     </form>
 </dialog>
 <dialog id="decision" aria-labelledby="question">

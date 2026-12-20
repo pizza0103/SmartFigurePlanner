@@ -26,6 +26,7 @@ export default class CameraControls {
         this.camera.position.add(movement);
         this.target.add(movement);
         this.camera.lookAt(this.target);
+        this.onChange?.();
     }
 
     zoom(deltaY) {
@@ -40,5 +41,6 @@ export default class CameraControls {
         const { radius, phi, theta } = this.camera.userData;
         this.camera.position.setFromSphericalCoords(radius, phi, theta).add(this.target);
         this.camera.lookAt(this.target);
+        this.onChange?.();
     }
 }

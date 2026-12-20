@@ -1,3 +1,4 @@
+import { alphaChecks } from "./alpha.mjs";
 import { persistenceChecks } from "./persistence.mjs";
 import { placementChecks } from "./placement.mjs";
 import assert from "node:assert/strict";
@@ -17,7 +18,16 @@ const settle = page => page.evaluate(() => new Promise(resolve =>
 const capture = (page, name) => page.screenshot({ path: output + "/" + name + ".png", scale: "css" });
 
 async function check(name, run, options = {}, demo = true) {
-    const context = await browser.newContext({ viewport: desktop, ...options });
+    if (process.env.SFP_CHECK && !name.includes(process.env.SFP_CHECK)) return;
+    const {readPixels,...contextOptions} = options;
+    const context = await browser.newContext({ viewport: desktop, ...contextOptions });
+    // Keep the last frame readable between on-demand draws only for pixel comparisons.
+    if (readPixels) await context.addInitScript(()=>{
+        const original = HTMLCanvasElement.prototype.getContext;
+        HTMLCanvasElement.prototype.getContext = function(type,options) {
+            return original.call(this,type,type==="webgl2" ? {...options,preserveDrawingBuffer:true} : options);
+        };
+    });
     const page = await context.newPage();
     const errors = [];
     context.on("weberror", event => errors.push(event.error().message));
@@ -269,6 +279,7 @@ try {
         await page.tap("[data-tab=stage]");
         await layout(page);
     }, phone, false);
+    await alphaChecks({check,phone,layout,settle,capture});
     await placementChecks({check,settle,capture,drag,layout,phone});
     await persistenceChecks({check,settle,capture,drag,layout,phone});
     assert.equal(failures, 0, failures + " browser checks failed");

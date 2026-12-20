@@ -35,7 +35,24 @@ async function planner() {
                 fields[k].valueAsNumber !== project.cabinet[k]);
     }
 
+    function expand(on) {
+        $("#app").classList.toggle("expanded",on);
+        $("#expand").setAttribute("aria-pressed",on);
+        $("#expand").title = on ? "편집 화면으로 돌아가기" : "넓게 보기";
+    }
+    $("#expand").onclick = () => expand(!$("#app").classList.contains("expanded"));
+    $("#zoom-in").onclick = () => engine.controls.zoom(-180);
+    $("#zoom-out").onclick = () => engine.controls.zoom(180);
+    window.addEventListener("keydown",event=>{
+        if (event.key === "Escape" && $("#app").classList.contains("expanded") && !event.defaultPrevented && !$("dialog[open]")) {
+            event.preventDefault();
+            expand(false);
+            $("#expand").focus();
+        }
+    });
+
     function view(tab) {
+        expand(false);
         if (tab !== "stage") placements.close();
         $("main").dataset.view = tab;
         for (const button of document.querySelectorAll("nav button"))
@@ -108,6 +125,7 @@ async function planner() {
             applyGeometry();
         }
         if (switched) {
+            offset = 0;
             $("#filters").reset();
             view("stage");
         }
@@ -140,6 +158,7 @@ async function planner() {
     $("#measure").onclick = event => {
         const guides = $("#guides");
         guides.hidden = !guides.hidden;
+        engine.requestRender();
         guides.style.display = guides.hidden ? "none" : "";
         event.currentTarget.setAttribute("aria-pressed", !guides.hidden);
     };
@@ -148,8 +167,9 @@ async function planner() {
         inputs.category.add(new Option(labels[key], key));
         $("#category-filter").add(new Option(labels[key], key));
     }
+    const axisNames = ["너비 X", "높이 Y", "깊이 Z"];
     for (const [i,key] of axes.entries()) {
-        const name = ["너비 X", "높이 Y", "깊이 Z"][i];
+        const name = axisNames[i];
         const row = document.createElement("div");
         row.className = "axis";
         row.innerHTML = `<label for="${key}">${name}</label>
@@ -166,11 +186,24 @@ async function planner() {
         };
     }
 
+    function clearItemError() {
+        $("#item-error").textContent = "";
+        for (const field of itemForm.querySelectorAll("[aria-invalid]")) {
+            field.removeAttribute("aria-invalid");
+            field.removeAttribute("aria-describedby");
+        }
+    }
+    function placementChoice() {
+        $("#register-place").hidden = !!editing || inputs.category.value === "keyring";
+    }
+    itemForm.oninput = clearItemError;
+    inputs.category.onchange = placementChoice;
+
     function openItem(item) {
         editing = item?.id ?? null;
         itemForm.reset();
         $("#delete-item").hidden = !editing;
-        $("#collectible .error").textContent = "";
+        clearItemError();
         $("#editor-title").textContent = editing ? "수집품 수정" : "수집품 등록";
         $("#collectible .primary").textContent = editing ? "수정 적용" : "등록";
         if (item) for (const field of ["name","category","quantity","status"]) inputs[field].value = item[field];
@@ -179,10 +212,18 @@ async function planner() {
             inputs[key+"Source"].value = item?.dimensions[key].source ?? "unknown";
             inputs[key].oninput();
         }
+        placementChoice();
         editor.showModal();
     }
 
+    const batch = 30;
+    let offset = 0;
     function renderLibrary() {
+        const total = project.collectibles.length;
+        $("#start-item").hidden = total > 0;
+        const eligible = project.collectibles.reduce((sum,item)=>sum+(item.category === "keyring" ? 0 : item.quantity),0);
+        $("#totals").textContent = total ? "배치 " + project.placements.length + "개　미배치 " +
+            (eligible-project.placements.length) + "개" + (eligible !== project.units.length ? "　키링 제외" : "") : "";
         $("#count").textContent = project.collectibles.length;
         $("#empty").hidden = project.collectibles.length > 0;
         const display = $("#display-filter").value;
@@ -191,18 +232,30 @@ async function planner() {
         });
         $("#filters").hidden = !project.collectibles.length;
         $("#no-match").hidden = !project.collectibles.length || matches.length > 0;
-        $("#items").replaceChildren(...matches.map(item => {
+        const list = $("#items");
+        const pages = Math.ceil(matches.length/batch);
+        offset = Math.min(offset,Math.max(0,(pages-1)*batch));
+        $("#pages").hidden = pages <= 1;
+        $("#previous").disabled = offset === 0;
+        $("#more").disabled = offset+batch >= matches.length;
+        $("#page-number").textContent = (offset/batch+1)+" / "+pages;
+        $("#result-count").textContent = matches.length && matches.length !== total ? "검색 결과 "+matches.length+"종" : "";
+        list.replaceChildren(...matches.slice(offset,offset+batch).map(item => {
             const li = document.createElement("li");
             const button = document.createElement("button");
             const title = document.createElement("strong");
             title.textContent = item.name;
+            button.dataset.category = item.category;
+            button.title = item.name+" 수정";
             const meta = document.createElement("span");
             meta.textContent = labels[item.category] + " · " + (item.status === "owned" ? "보유" : "구매 예정") + " " + item.quantity + "개";
             const dims = document.createElement("span");
             const values = axes.map(axis => item.dimensions[axis]);
             dims.textContent = values.map(d => d.valueMm ?? "미확인").join(" × ") + " mm";
             const origins = document.createElement("span");
-            origins.textContent = values.map(d => provenance[d.source]).join(" / ");
+            origins.textContent = values.every(d=>d.source === values[0].source)
+                ? "치수 출처 · "+provenance[values[0].source]
+                : values.map(d => provenance[d.source]).join(" / ");
             if (values.some(d => d.valueMm === null || d.source === "estimated")) {
                 origins.className = "unverified";
                 origins.textContent += " · 치수 확인 필요";
@@ -216,9 +269,21 @@ async function planner() {
         }));
     }
 
-    $("#filters").oninput = renderLibrary;
+    function turnPage(step) {
+        offset += step * batch;
+        renderLibrary();
+        $("#items").firstElementChild.querySelector("button").focus();
+    }
+    $("#more").onclick = () => turnPage(1);
+    $("#previous").onclick = () => turnPage(-1);
+    function filterChanged() {
+        offset = 0;
+        renderLibrary();
+        $("#items").scrollTop = 0;
+    }
+    $("#filters").oninput = filterChanged;
     $("#filters").onsubmit = event => event.preventDefault();
-    $("#clear-filters").onclick = () => { $("#filters").reset(); renderLibrary(); };
+    $("#clear-filters").onclick = () => { $("#filters").reset(); filterChanged(); };
     $("#delete-item").onclick = () => {
         const item = project.collectibles.find(c => c.id === editing);
         const plan = reviewDelete(project,editing);
@@ -233,22 +298,51 @@ async function planner() {
         });
     };
     $("#add").onclick = () => openItem(null);
+    $("#start-item").onclick = () => {
+        view("library");
+        $("#add").focus();
+        openItem(null);
+    };
     $("#cancel").onclick = () => editor.close();
     itemForm.onsubmit = event => {
         event.preventDefault();
+        let field;
+        let axisName;
         try {
             const dimensions = {};
             for (const key of axes) {
-                const field = inputs[key];
+                field = inputs[key];
+                axisName = axisNames[axes.indexOf(key)];
                 if (field.validity.badInput) throw Error("치수는 숫자로 입력하세요.");
-                dimensions[key] = dimension(field.value === "" ? null : field.valueAsNumber, inputs[key+"Source"].value);
+                const value = field.value === "" ? null : field.valueAsNumber;
+                const source = inputs[key+"Source"];
+                if (Number.isSafeInteger(value) && value>0 && source.value === "unknown") field = source;
+                dimensions[key] = dimension(value, source.value);
             }
             const data = { name: inputs.namedItem("name").value, category: inputs.category.value,
                 status: inputs.status.value, quantity: inputs.quantity.valueAsNumber, dimensions };
+            axisName = null;
+            field = !Number.isInteger(data.quantity) || data.quantity < 1 || data.quantity > 9999 ?
+                inputs.quantity : !data.name.trim() ? inputs.namedItem("name") : null;
             const apply = next => {
                 try {
+                    const quickPlace = event.submitter === $("#register-place") && !editing && data.category !== "keyring";
                     update(next);
                     editor.close();
+                    if (!editing) {
+                        const item = next.collectibles.at(-1);
+                        const unit = next.units.find(u=>u.collectibleId===item.id);
+                        // Reveal the new row, even if the previous search excluded it.
+                        if ($("#search").value ||
+                            Array.from($("#filters").querySelectorAll("select")).some(s=>s.value) ||
+                            next.collectibles.length > offset+batch) {
+                            $("#filters").reset();
+                            offset = Math.floor((next.collectibles.length-1)/batch)*batch;
+                            renderLibrary();
+                        }
+                        if (quickPlace) placements.open(unit.id);
+                        else $("#items").lastElementChild.querySelector("button").focus();
+                    }
                 } catch (error) {
                     $("#collectible .error").textContent = error.message;
                 }
@@ -256,7 +350,12 @@ async function planner() {
             if (editing) confirmChange(reviewEdit(project, editing, data), apply);
             else apply(register(project, data));
         } catch (error) {
-            $("#collectible .error").textContent = error.message;
+            $("#item-error").textContent = (axisName ? axisName+" · " : "") + error.message;
+            if (field) {
+                field.setAttribute("aria-invalid","true");
+                field.setAttribute("aria-describedby","item-error");
+                field.focus();
+            }
         }
     };
     renderLibrary();

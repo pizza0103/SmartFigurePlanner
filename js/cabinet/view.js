@@ -6,12 +6,20 @@ export function cabinetView({ panels }) {
     const cabinet = new THREE.Group();
     for (const { kind, size, center } of panels) {
         const geometry = new THREE.BoxGeometry(...size.map(world));
-        const colors = kind === "back" ? 0xb7c5df : 0xf5f6ff;
-        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colors }));
+        const colors = kind === "back" ? 0xc3dad8 : 0xfff6e8;
+        // Shade the recessed edges while retaining the exact panel geometry.
+        const vertices = geometry.getAttribute("position");
+        const tones = [];
+        for (let i = 0; i < vertices.count; i++) {
+            const tone = kind !== "back" && vertices.getZ(i) < 0 ? 0.68 : 1;
+            tones.push(tone,tone,tone);
+        }
+        geometry.setAttribute("color",new THREE.Float32BufferAttribute(tones,3));
+        const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: colors, vertexColors:true }));
         mesh.position.set(...center.map(world));
         mesh.name = kind;
         const lines = new THREE.LineSegments(new THREE.EdgesGeometry(geometry),
-            new THREE.LineBasicMaterial({ color: 0x687999, transparent: true, opacity: 0.48 }));
+            new THREE.LineBasicMaterial({ color: 0x526460, transparent: true, opacity: 0.42 }));
         mesh.add(lines);
         cabinet.add(mesh);
     }
@@ -25,15 +33,53 @@ export class Studio {
         this.viewer = viewer;
         this.camera = controls.camera;
         this.camera.fov = 30;
-        scene.background = new THREE.Color(0xeff2fa);
-        const key = new THREE.DirectionalLight(0xfff8f0, 2.15);
+        scene.background = new THREE.Color(0xe9f1f0);
+        const key = new THREE.DirectionalLight(0xfffbef, 2.35);
         key.position.set(-3, 6, 4);
-        scene.add(new THREE.HemisphereLight(0xf9fbff, 0xa2b3d1, 1.75), key);
+        scene.add(new THREE.HemisphereLight(0xf9fffe, 0xbdcccf, 1.85), key);
+        // A soft contact shadow grounds the cabinet without a real-time shadow pass.
+        const pad = document.createElement("canvas");
+        pad.width = pad.height = 256;
+        const ctx = pad.getContext("2d");
+        ctx.filter = "blur(16px)";
+        ctx.fillStyle = "#193e40";
+        ctx.fillRect(36,36,184,184);
+        this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(),
+            new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(pad),transparent:true,
+                opacity:0.24,depthWrite:false}));
+        this.shadow.rotation.x = -Math.PI/2;
+        scene.add(this.shadow);
         this.guides = document.querySelector("#guides");
     }
 
     update(data) {
         const next = cabinetView(data);
+        // Bake shelf shading into a single reusable rear-panel texture per cabinet.
+        const strip = document.createElement("canvas");
+        strip.width = 1;
+        strip.height = 1024;
+        const ctx = strip.getContext("2d");
+        const back = data.panels.find(p=>p.kind === "back");
+        const top = back.center[1]+back.size[1]/2;
+        const scale = strip.height/back.size[1];
+        ctx.fillStyle = "#879899";
+        ctx.fillRect(0,0,1,strip.height);
+        for (const s of data.surfaces) {
+            if (s.module !== 0) continue;
+            const y = (top-s.yMm-s.clearanceMm)*scale;
+            const height = s.clearanceMm*scale;
+            const shade = ctx.createLinearGradient(0,y,0,y+height);
+            shade.addColorStop(0,"#9cadad");
+            shade.addColorStop(0.38,"#e2e9ea");
+            shade.addColorStop(0.92,"#ffffff");
+            shade.addColorStop(1,"#d8e1df");
+            ctx.fillStyle = shade;
+            ctx.fillRect(0,y,1,height);
+        }
+        this.shade?.dispose();
+        this.shade = new THREE.CanvasTexture(strip);
+        this.shade.colorSpace = THREE.SRGBColorSpace;
+        for (const mesh of next.children) if (mesh.name === "back") mesh.material.map = this.shade;
         if (this.model) {
             this.scene.remove(this.model);
             this.model.traverse(node => {
@@ -44,6 +90,9 @@ export class Studio {
         this.scene.add(next);
         this.model = next;
         this.outer = data.outer;
+        const [w,,d] = data.outer.map(world);
+        this.shadow.scale.set(w*1.5,d*1.6,1);
+        this.shadow.position.set(w*0.04,-0.001,-d*0.08);
         this.fit();
     }
 
@@ -52,7 +101,7 @@ export class Studio {
         const [w,h,d] = this.outer.map(world);
         // Allow for perspective when the model is especially wide or deep.
         const span = Math.max(h + d * 0.35, (w + d * 0.55) / camera.aspect, d * 0.85, w * 0.48);
-        const radius = span * 2.65;
+        const radius = span * (front ? 2.65 : 2.48);
         controls.target.set(0, h / 2, 0);
         Object.assign(camera.userData, { radius, theta: front ? 0 : 0.49, phi: Math.PI/2 - (front ? 0 : 0.26) });
         controls.minRadius = radius * 0.22;
@@ -85,7 +134,7 @@ export class Studio {
                 <circle cx="${i}" cy="${j}" r="2"/><circle cx="${k}" cy="${l}" r="2"/>
                 <text x="${(i+k)/2}" y="${(j+l)/2}">${label}</text>`;
         };
-        const inset = Math.min(34, viewer.clientWidth * 0.075);
+        const inset = Math.min(34, viewer.clientWidth * 0.075, viewer.clientHeight * 0.075);
         guides.innerHTML = line(a,b,0,inset,this.outer[0]) +
             line(a,point(-w/2,h,d/2),-inset,0,this.outer[1]) +
             line(b,point(w/2,0,-d/2),inset/2,inset,this.outer[2]);

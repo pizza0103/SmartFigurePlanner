@@ -8,6 +8,7 @@ const text = (page,key) => page.inputValue(field(key));
 export async function register(page,name,options = {}) {
     await page.click("#add");
     await page.fill("#editor [name=name]", name);
+    if (options.category) await page.selectOption("[name=category]",options.category);
     if (options.virtual) await page.selectOption("[name=status]", "wishlist");
     if (options.quantity) await page.fill("[name=quantity]", String(options.quantity));
     for (const [index,axis] of ["width","height","depth"].entries()) {
@@ -26,7 +27,7 @@ export async function place(page,index,x,level=0) {
     await page.click(apply);
 }
 
-// Read the complete WebGL frame in the renderer's animation tick, before compositing
+// Read the complete WebGL frame after the scheduled render, before compositing
 // the HTML overlays. Check for actual cabinet pixels so two cleared buffers cannot pass.
 export async function frame(page) {
     const snapshot = await page.locator("canvas").evaluate(canvas => new Promise(resolve => {
@@ -102,7 +103,7 @@ export async function placementChecks({check,settle,capture,drag,layout,phone}) 
         await page.locator("#notice").waitFor({state:"hidden"});
         await page.locator('#save-state[data-mode="saved"]').waitFor();
         assert.ok(initial.equals(await scene()),"removal must restore the empty cabinet");
-    }, {}, false);
+    }, {readPixels:true}, false);
 
     await check("wishlist, overlap consent, persistent warnings and provisional boxes", async page => {
         await register(page,"소장 피규어");

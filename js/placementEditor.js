@@ -36,6 +36,7 @@ export function placementEditor(engine, read, update, view) {
     const layer = new PlacementView(engine);
     const canvas = engine.renderer.domElement;
     canvas.tabIndex = 0;
+    canvas.setAttribute("aria-describedby","key-help");
     canvas.setAttribute("aria-label","장식장 3D 배치 화면");
     const form = $("#placement");
     const f = form.elements;
@@ -43,7 +44,9 @@ export function placementEditor(engine, read, update, view) {
     const notice = $("#notice");
     const panel = $("#inspector");
     let selected, results, libraryDrag, noticeTimer, grabbing = false;
-    const current = unitId => results.find(r => r.placement.unitId === unitId);
+    const placed = new Map();
+    const byItem = new Map();
+    const current = unitId => placed.get(unitId);
 
     function message(text, state = "", persistent = false) {
         clearTimeout(noticeTimer);
@@ -51,6 +54,18 @@ export function placementEditor(engine, read, update, view) {
         notice.textContent = text;
         notice.dataset.state = state;
         if (text && !persistent) noticeTimer = setTimeout(() => { notice.hidden = true; }, 3200);
+    }
+
+    function backToList() {
+        const id = selected;
+        close();
+        view("library");
+        const option = Array.from(document.querySelectorAll(".unit-actions option")).find(o=>o.value===id);
+        if (option) {
+            option.selected = true;
+            option.parentElement.onchange();
+        }
+        (option?.closest(".unit-actions").querySelector("button") ?? $("#add")).focus();
     }
 
     function close() {
@@ -65,6 +80,13 @@ export function placementEditor(engine, read, update, view) {
     function sync() {
         close();
         results = inspect(read());
+        placed.clear();
+        byItem.clear();
+        for (const result of results) placed.set(result.placement.unitId,result);
+        for (const unit of read().units) {
+            if (!byItem.has(unit.collectibleId)) byItem.set(unit.collectibleId,[]);
+            byItem.get(unit.collectibleId).push(unit);
+        }
         layer.sync(results, cabinetGeometry(read().cabinet).surfaces);
         f.surface.replaceChildren(...layer.surfaces.map((s,i) => new Option((i+1)+"칸",s.id)));
         $("#library-help").hidden = !read().collectibles.some(item => item.category !== "keyring");
@@ -96,7 +118,8 @@ export function placementEditor(engine, read, update, view) {
         try {
             const result = previewPlacement(read(), selected, target());
             status.dataset.state = result.state;
-            status.textContent = describe(result);
+            status.textContent = describe(result) + (result.state === "outside" ? " · 위치나 치수를 조정하세요." :
+                result.state === "overlap" ? " · 위치를 옮기거나 확정할 때 겹침을 허용하세요." : "");
             layer.preview(result);
             return result;
         } catch (error) {
@@ -107,11 +130,20 @@ export function placementEditor(engine, read, update, view) {
         }
     }
 
+    const toggle = $("#coordinates-toggle");
+    function coordinatesMode(on) {
+        toggle.setAttribute("aria-pressed",on);
+        toggle.textContent = on ? "선반" : "좌표";
+        panel.classList.toggle("positioning",on);
+        panel.scrollTop = 0;
+    }
+    toggle.onclick = () => coordinatesMode(!panel.classList.contains("positioning"));
+
     function open(unitId, draft) {
         const project = read();
         const unit = project.units.find(u => u.id === unitId);
         const item = project.collectibles.find(c => c.id === unit.collectibleId);
-        const ordinal = project.units.filter(u => u.collectibleId === item.id).indexOf(unit)+1;
+        const ordinal = byItem.get(item.id).indexOf(unit)+1;
         selected = unitId;
         message("");
         const old = current(selected);
@@ -121,6 +153,7 @@ export function placementEditor(engine, read, update, view) {
         $("#unplace").hidden = !old;
         $("#library").hidden = true;
         panel.hidden = false;
+        coordinatesMode(false);
         $("main").classList.add("placing");
         view("stage");
         const first = layer.surfaces[0];
@@ -153,6 +186,7 @@ export function placementEditor(engine, read, update, view) {
                 rollback(error.message);
                 return;
             }
+            canvas.focus({preventScroll:true});
             message(result.item.name + " · " + (result.overlaps.length ? "겹침 허용됨" :
                 result.state === "unknown" ? "임시 배치 · 치수 확인 필요" : "배치 완료"),result.state);
         };
@@ -173,9 +207,10 @@ export function placementEditor(engine, read, update, view) {
         f.angle.value = ((f.angle.valueAsNumber || 0)+90)%360;
         preview();
     };
-    $("#close-placement").onclick = () => { close(); view("library"); };
+    $("#close-placement").onclick = backToList;
     $("#unplace").onclick = () => {
         update(removePlacement(read(), current(selected).placement.id));
+        canvas.focus({preventScroll:true});
         message("배치 해제 · 수집품은 목록에 유지됩니다.");
     };
     canvas.onkeydown = event => {
@@ -267,7 +302,7 @@ export function placementEditor(engine, read, update, view) {
         }
         const row = document.createElement("div");
         row.className = "unit-actions";
-        const units = read().units.filter(u => u.collectibleId === item.id);
+        const units = byItem.get(item.id);
         const select = document.createElement("select");
         select.setAttribute("aria-label",item.name+" 개체 선택");
         const button = document.createElement("button");
@@ -283,9 +318,10 @@ export function placementEditor(engine, read, update, view) {
             const result = current(select.value);
             button.textContent = result ? "위치 편집" : "배치";
             button.draggable = !result;
+            button.setAttribute("aria-label",item.name+" "+button.textContent);
             const conflicts = units.filter(u => current(u.id)?.state === "overlap");
             flag.dataset.state = conflicts.length ? "overlap" : result?.state ?? "";
-            flag.textContent = (item.status === "wishlist" ? "구매 예정 · 가상 / " : "보유 / ") +
+            flag.textContent = (item.status === "wishlist" ? "가상 배치 · " : "") +
                 (result ? describe(result) : "미배치") +
                 (conflicts.length && units.length > 1 ? " · 겹침 경고 " + conflicts.map(u=>"#"+(units.indexOf(u)+1)).join(", ") : "");
         }
@@ -305,5 +341,5 @@ export function placementEditor(engine, read, update, view) {
     }
 
     sync();
-    return { sync, close, appendControls };
+    return { sync, close, appendControls, open };
 }

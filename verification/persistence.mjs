@@ -228,7 +228,7 @@ export async function persistenceChecks({check,settle,capture,drag,layout,phone}
         await saved(page);
         await reload(page);
         assert.deepEqual(await backup(page),moved);
-    });
+    },{readPixels:true});
 
     await planner("invalid and oversized imports never replace good data, names stay inert",async page=>{
         await named(page,"안전한 원본");

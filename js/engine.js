@@ -37,11 +37,13 @@ export default class Engine {
         window.addEventListener("resize", () => this.onResize());
 
         if (geometry) {
+            this.controls.onChange = this.requestRender;
+            this.renderer.domElement.addEventListener("webglcontextrestored", this.requestRender);
             this.studio = new Studio(this.scene, this.controls, this.viewer);
             this.studio.update(geometry);
             new ResizeObserver(() => this.onResize()).observe(this.viewer);
         }
-        this.animate();
+        if (!geometry) this.animate();
     }
 
     bindInput() {
@@ -204,19 +206,24 @@ export default class Engine {
         this.camera.updateProjectionMatrix();
 
         this.renderer.setSize(width, height, false);
+        if (this.studio) this.requestRender();
 
     }
 
+    // Coalesce input, resize and placement updates into one draw per frame.
+    requestRender = () => {
+        if (this.scheduled) return;
+        this.scheduled = true;
+        requestAnimationFrame(() => {
+            this.scheduled = false;
+            this.studio.drawDimensions();
+            this.renderer.render(this.scene, this.camera);
+        });
+    };
+
     animate = () => {
-
         requestAnimationFrame(this.animate);
-
-        this.studio?.drawDimensions();
-        this.renderer.render(
-            this.scene,
-            this.camera
-        );
-
+        this.renderer.render(this.scene, this.camera);
     }
 
 }
