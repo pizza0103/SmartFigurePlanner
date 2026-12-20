@@ -72,7 +72,7 @@ test("one placement per unit, identity across moves, removal keeps the library",
     assert.deepEqual(removePlacement(moved,id).collectibles,p.collectibles);
     assert.equal(p.placements[0].positionMm.y,20);
 });
-test("wishlist is explicit in JSON and keyrings are registration-only", () => {
+test("wishlist is explicit in JSON and keyrings cannot sit on a shelf", () => {
     const p=add(start({status:"wishlist"}),0);
     assert.equal(deserialize(serialize(p)).placements[0].virtual,true);
     assert.throws(()=>add(start({category:"keyring"}),0));

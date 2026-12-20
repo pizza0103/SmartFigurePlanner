@@ -1,9 +1,17 @@
+export const presets = {
+    integrated: {type:"integrated",modules:1,levels:4,widthMm:900,heightMm:1500,depthMm:420,panelMm:18,shelfMm:16},
+    modular: {type:"modular",modules:3,levels:1,widthMm:600,heightMm:400,depthMm:350,panelMm:12,shelfMm:12},
+    desktop: {type:"desktop",modules:1,levels:1,widthMm:500,heightMm:320,depthMm:280,panelMm:6,shelfMm:6}
+};
+
 // All lengths are millimeters. Panel centers may lie on half millimeters.
 export function cabinetGeometry(cabinet) {
     const { id, type, modules, levels, widthMm: w, heightMm: h, depthMm: d,
         panelMm: p, shelfMm: s } = cabinet;
-    if (!["integrated", "modular"].includes(type) || (type === "integrated" && modules !== 1))
-        throw Error("일체형은 한 몸체의 전체 크기를 입력하세요.");
+    if (Object.hasOwn(cabinet,"color") && (typeof cabinet.color !== "string" || !/^#[\da-f]{6}$/i.test(cabinet.color)))
+        throw Error("장식장 색상을 확인하세요.");
+    if (!["integrated", "modular", "desktop"].includes(type) || (type !== "modular" && modules !== 1))
+        throw Error("일체형과 탁상형은 한 몸체의 전체 크기를 입력하세요.");
     if (![modules, levels].every(n => Number.isInteger(n) && n >= 1 && n <= 10))
         throw Error("모듈 수와 칸 수는 각각 1~10 사이의 정수로 입력하세요.");
     if (![w, h, d, p, s].every(n => Number.isInteger(n) && n > 0 && n <= 100000))

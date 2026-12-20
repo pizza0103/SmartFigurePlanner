@@ -1,4 +1,4 @@
-import { inspect, feedback } from "./spatial.js";
+import { inspect, feedback, displayGeometry } from "./spatial.js";
 import { cabinetGeometry } from "./cabinet.js";
 
 export const axes = ["width", "height", "depth"];
@@ -37,15 +37,20 @@ function record(value, keys) {
 }
 
 export function validate(project) {
-    record(project, ["schemaVersion", "id", "name", "cabinet", "products", "collectibles", "units", "placements"]);
-    check(project.schemaVersion === 1, "지원하지 않는 프로젝트 버전입니다.");
+    const display = project.schemaVersion === 2;
+    record(project, ["schemaVersion", "id", "name", "cabinet", "products", "collectibles", "units", "placements",
+        ...(display ? ["accessories"] : [])]);
+    check(display || project.schemaVersion === 1, "지원하지 않는 프로젝트 버전입니다.");
     label(project.name);
     const { cabinet, products, collectibles, units, placements } = project;
-    record(cabinet, ["id", "type", "modules", "levels", "widthMm", "heightMm", "depthMm", "panelMm", "shelfMm"]);
+    record(cabinet, ["id", "type", "modules", "levels", "widthMm", "heightMm", "depthMm", "panelMm", "shelfMm",
+        ...(display && Object.hasOwn(cabinet,"color") ? ["color"] : [])]);
+    check(display ? Array.isArray(project.accessories) : cabinet.type !== "desktop","전시 프로젝트 형식을 확인하세요.");
     check([products, collectibles, units, placements].every(Array.isArray), "프로젝트 목록이 올바르지 않습니다.");
-    const { surfaces } = cabinetGeometry(cabinet);
+    const geometry = displayGeometry(project);
+    const { surfaces } = geometry;
     const seen = new Set();
-    for (const { id } of [project, cabinet, ...products, ...collectibles, ...units, ...placements, ...surfaces]) {
+    for (const { id } of [project, cabinet, ...products, ...collectibles, ...units, ...placements, ...(project.accessories ?? []), ...surfaces]) {
         check(typeof id === "string" && id.trim() && !seen.has(id), "식별자가 없거나 중복되었습니다.");
         seen.add(id);
     }
@@ -88,14 +93,13 @@ export function validate(project) {
         const surface = surfaces.find(s => s.id === surfaceId);
         const item = unitOwners.get(unitId);
         check(item && (placement.virtual ?? false) === (item.status === "wishlist") &&
-            (placement.virtual === undefined || typeof placement.virtual === "boolean") && item.category !== "keyring" && !placed.has(unitId),
+            (placement.virtual === undefined || typeof placement.virtual === "boolean") && !placed.has(unitId),
             "배치된 개체의 참조, 보유 상태 또는 중복을 확인하세요.");
-        check(surface && [positionMm.x, positionMm.y, positionMm.z].every(Number.isSafeInteger)
-            && positionMm.y === surface.yMm, "지지면 또는 좌표가 유효하지 않습니다.");
+        check(surface && [positionMm.x, positionMm.y, positionMm.z].every(Number.isSafeInteger), "지지면 또는 좌표가 유효하지 않습니다.");
         check(Number.isFinite(rotationDeg) && rotationDeg >= 0 && rotationDeg < 360, "회전값을 확인하세요.");
         placed.add(unitId);
     }
-    for (const result of inspect(project)) {
+    for (const result of inspect(project,geometry)) {
         check(!["outside","unsupported"].includes(result.state), feedback(result));
         const { overlapWith: accepted = [] } = result.placement;
         check(Array.isArray(accepted) && accepted.length === result.overlaps.length &&
@@ -104,9 +108,33 @@ export function validate(project) {
     return project;
 }
 
+// Keep v1 snapshots unchanged until a display feature is used.
+function withCabinet(project, spec) {
+    const cabinet = {...spec,id:project.cabinet?.id ?? newId()};
+    if (project.schemaVersion===2 || spec.type==="desktop" || Object.hasOwn(spec,"color"))
+        return {...project,cabinet,schemaVersion:2,accessories:project.accessories ?? []};
+    return {...project,cabinet};
+}
+
 export function createProject(name, spec) {
-    return validate({ schemaVersion: 1, id: newId(), name: label(name),
-        cabinet: { ...spec, id: newId() }, products: [], collectibles: [], units: [], placements: [] });
+    return validate(withCabinet({ schemaVersion: 1, id: newId(), name: label(name),
+        products: [], collectibles: [], units: [], placements: [] },spec));
+}
+
+export function setAccessory(project,input) {
+    const list = project.accessories ?? [];
+    if (input.id) check(list.some(a=>a.id===input.id),"전시 용품을 찾을 수 없습니다.");
+    const accessories = input.id ? list.map(a=>a.id===input.id ? {...input} : a)
+        : [...list,{...input,id:newId()}];
+    return validate({...project,schemaVersion:2,accessories});
+}
+
+export function removeAccessory(project,id) {
+    const {surfaces} = displayGeometry(project);
+    check(project.accessories?.some(a=>a.id===id),"전시 용품을 찾을 수 없습니다.");
+    const supports = new Set(surfaces.filter(s=>s.accessoryId===id).map(s=>s.id));
+    check(!project.placements.some(p=>supports.has(p.surfaceId)),"용품 위의 수집품 배치를 먼저 해제하세요.");
+    return validate({...project,accessories:project.accessories.filter(a=>a.id!==id)});
 }
 
 export function changeCabinet(project, spec) {
@@ -189,7 +217,7 @@ function reconcile(project) {
 }
 
 export function reviewCabinet(project, spec) {
-    return reviewChange(project, { ...project, cabinet: { ...spec, id: project.cabinet.id } });
+    return reviewChange(project,withCabinet(project,spec));
 }
 
 function reviewChange(project, next, editedId) {
@@ -201,16 +229,22 @@ function reviewChange(project, next, editedId) {
     const removals = [];
     const changed = new Set();
     const cabinetChanged = !editedId && Object.keys(project.cabinet).some(k => next.cabinet[k] !== project.cabinet[k]);
-    for (const { item, placement } of previous) {
+    for (const { item, placement, surface } of previous) {
         const replacement = items.get(units.get(placement.unitId));
-        if (!replacement || replacement.category === "keyring") {
-            affected.push({ placement, item, reason: !replacement ? (items.has(item.id) ? "수량 감소" : "수집품 삭제") : "키링 전환" });
+        if (!replacement || (replacement.category === "keyring") !== !!surface.hook ||
+            (surface.hook && replacement.dimensions.height.valueMm === null)) {
+            affected.push({ placement, item, reason: !replacement ? (items.has(item.id) ? "수량 감소" : "수집품 삭제") : "걸이 방식 또는 높이 변경" });
             removals.push(placement.id);
             continue;
         }
         if (editedId === item.id || cabinetChanged) changed.add(placement.id);
         const virtual = replacement.status === "wishlist";
-        candidates.push(virtual === !!placement.virtual ? placement : { ...placement, virtual });
+        let candidate = virtual === !!placement.virtual ? placement : { ...placement, virtual };
+        if (surface.hook && editedId===item.id) {
+            const y = surface.yMm-replacement.dimensions.height.valueMm;
+            candidate = {...candidate,positionMm:{...placement.positionMm,y}};
+        }
+        candidates.push(candidate);
     }
     const results = inspect({ ...next, placements: candidates });
     for (const result of results) {
@@ -239,7 +273,8 @@ function reviewChange(project, next, editedId) {
     const surfaces = cabinetGeometry(project.cabinet).surfaces;
     for (const entry of affected) {
         const { placement, item } = entry;
-        entry.shelf = 1 + surfaces.findIndex(s => s.id === placement.surfaceId);
+        const old = prior.get(placement.id);
+        entry.shelf = 1 + surfaces.findIndex(s => s.id === old.shelf.id);
         entry.ordinal = 1 + project.units.filter(u => u.collectibleId === item.id).findIndex(u => u.id === placement.unitId);
     }
     return {
@@ -267,16 +302,20 @@ export function previewPlacement(project, unitId, target) {
     const old = project.placements.find(p => p.unitId === unitId);
     const unit = project.units.find(u => u.id === unitId);
     const item = project.collectibles.find(c => c.id === unit?.collectibleId);
-    check(item && item.category !== "keyring", "배치할 수 없는 개체입니다.");
+    check(item, "배치할 수 없는 개체입니다.");
     const { surfaceId, x, z, rotationDeg = old?.rotationDeg ?? 0 } = target;
     check([x,z].every(Number.isSafeInteger), "X와 Z를 정수 mm로 입력하세요.");
     check(Number.isFinite(rotationDeg) && rotationDeg >= 0 && rotationDeg < 360, "회전은 0° 이상 360° 미만입니다.");
-    const surface = cabinetGeometry(project.cabinet).surfaces.find(s => s.id === surfaceId);
+    const geometry = displayGeometry(project);
+    const surface = geometry.surfaces.find(s => s.id === surfaceId);
     check(surface, "선반을 찾을 수 없습니다.");
+    check(!!surface.hook === (item.category==="keyring"),"키링은 걸이점에만 배치할 수 있습니다.");
+    const height = item.dimensions.height.valueMm;
+    check(!surface.hook || height!==null,"키링의 고리 포함 높이를 입력하세요.");
     const placement = { id: old?.id ?? newId(), unitId, surfaceId, rotationDeg,
-        positionMm: { x, y:surface.yMm, z }, virtual: item.status === "wishlist" };
+        positionMm: { x, y:surface.hook ? surface.yMm-height : surface.yMm, z }, virtual: item.status === "wishlist" };
     const placements = [...project.placements.filter(p => p !== old), placement];
-    return inspect({ ...project, placements }).at(-1);
+    return inspect({ ...project, placements },geometry).at(-1);
 }
 
 function commitPlacement(project, unitId, target, { allowOverlap = false } = {}) {
